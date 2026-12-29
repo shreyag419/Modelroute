@@ -1,0 +1,4 @@
+left,right,exact,masked_digits,prefix12,suffix12,near_pairs,near_right_rows
+train,validation,0,0,2533,4264,283,34
+train,test,0,81,3197,5381,350,43
+validation,test,0,8,2808,5379,82,30

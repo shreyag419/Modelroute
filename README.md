@@ -1,31 +1,59 @@
 # ModelRoute
 
-Phase 1 investigates the cost and quality of choosing among 11 LLMs. No router is trained. Read the [feasibility report](reports/feasibility.md) or open the [executed notebook](phase1.ipynb).
+An offline study of cost-aware LLM selection with RouterBench. Phase 1 establishes baseline performance. Phase 2 prepares query representations and paired targets for supervised experiments. No router has been trained.
 
-![Held-out cost and quality](reports/tradeoff.png)
+[Phase 1 findings](reports/feasibility.md) · [Phase 2 findings](reports/phase2_findings.md)
 
-## Run
+![Held-out baseline trade-offs](reports/tradeoff.png)
 
-**Google Colab** — Upload phase1.ipynb to [Colab](https://colab.research.google.com/). Choose a standard CPU runtime and Run all. The notebook uses preinstalled scientific packages and writes to the runtime working directory. Download any outputs you want to keep before disconnecting.
+## Local execution
 
-**Local** — Use Python 3.11–3.13. From this folder in Windows PowerShell run
+Use Python 3.11–3.13. From the project root in PowerShell run
 
 ~~~powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m notebook phase1.ipynb
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m notebook
 ~~~
 
-Select the environment's Python kernel and run all cells. On macOS/Linux use .venv/bin/python instead. For a headless refresh run the following in the activated environment.
+On macOS or Linux use `source .venv/bin/activate` after creating the environment. Select the environment's kernel. Run [01_dataset_exploration](notebooks/01_dataset_exploration.ipynb) before [02_query_features](notebooks/02_query_features.ipynb). Skip 01 when both validated Phase 1 Parquet files already exist.
+
+For a headless run, use the activated environment from the project root.
 
 ~~~sh
-python -m nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=300 phase1.ipynb
+python -m nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=300 notebooks/01_dataset_exploration.ipynb
+python -m src.modelroute.features.pipeline
+python -m pytest -q
 ~~~
 
-## Data and reproducibility
+The pipeline command runs the same steps as notebook 02. To execute that notebook headlessly instead, use nbconvert as above with timeout -1 and the second filename. The initial CPU embedding pass may take tens of minutes. Further runs check and reuse cached embeddings. Integration tests need the generated artifacts. Run the full suite after both phases.
 
-The [authors' repository](https://github.com/withmartian/routerbench) links to [RouterBench on Hugging Face](https://huggingface.co/datasets/withmartian/routerbench/tree/784021482c3f320c6619ed4b3bb3b41a21424fcb). The first run needs internet for the approximately 100 MB zero-shot pickle. Only run if you trust the publisher. The notebook checks SHA-256 before each load. If offline, place the same file under data/raw/routerbench_0shot.pkl. Raw and processed files are ignored by Git.
+## Google Colab
 
-- data/processed/queries.parquet stores query_id, category, ordered parts, text and split. Join to data/processed/evaluations.parquet on query_id for model, quality and cost. The notebook verifies the long table against every source score and cost.
-- reports/categories.csv and models.csv describe the full dataset. reports/baselines.csv and frontier.csv cover only the grouped holdout (seed 42). CSV costs are per query. The chart scales them to 1,000 queries using [historical benchmark estimates](https://arxiv.org/html/2403.12031v1#A1.SS1).
-- The notebook refreshes the tables and chart. The written report summarizes the pinned run. The fixed policies use training means only. The oracle uses held-out outcomes solely to measure headroom.
+Upload the repository as a ZIP to a Colab runtime or clone your copy. Extract the ZIP, open the notebook through Colab's upload dialog and change into the extracted project root in a setup cell, for example `%cd /content/ModelRoute`. Both notebooks import modules from src. Uploading the notebook alone is insufficient.
+
+Use Colab's scientific stack. For a CPU runtime install the encoder dependencies before importing them.
+
+~~~python
+%pip install -q onnxruntime==1.26.0 tokenizers==0.23.1
+~~~
+
+For a CUDA runtime use a fresh session with `onnxruntime-gpu` in place of `onnxruntime`, install tokenizers and set `config["device"] = "cuda"` before calling embed in notebook 02. If required by the runtime, import torch first to load CUDA libraries. The pipeline checks for CUDAExecutionProvider. GPU uses the full-precision ONNX export and needs more memory. Lower batch_size if necessary. CPU and CUDA caches are separate by configuration and overwrite the same output names on a device change.
+
+Keep both notebooks in the same runtime or transfer data/processed between runtimes. Save data/features and reports before disconnecting. No API keys or external inference services are needed.
+
+## Layout and reproducibility
+
+- [src/modelroute/data.py](src/modelroute/data.py) downloads and verifies the [official RouterBench zero-shot snapshot](https://huggingface.co/datasets/withmartian/routerbench/tree/784021482c3f320c6619ed4b3bb3b41a21424fcb), audits its schema and constructs aligned tables. The [authors' code](https://github.com/withmartian/routerbench) and [paper](https://arxiv.org/html/2403.12031v1) describe historical costs. The first run downloads about 100 MB. Pickle can execute code. Only use the trusted, pinned artifact. The SHA-256 check also runs on a local data/raw/routerbench_0shot.pkl.
+- [src/modelroute/baselines.py](src/modelroute/baselines.py) selects fixed policies using Phase 1 training means and evaluates held-out baselines. reports/models.csv and categories.csv cover all queries. baselines.csv and frontier.csv cover the frozen test set. Costs in CSVs are per query.
+- data/processed/queries.parquet holds ordered parts, joined text, ID, category and original split. evaluations.parquet stores all query-model pairs. Phase 2 reads only ID, text and split from queries. No ID or split enters any feature.
+- [configs/phase2.json](configs/phase2.json) controls the seed, validation fraction, device and batch size. [src/modelroute/features](src/modelroute/features) contains split, audit, extraction, caching and analysis functions. The [MiniLM revision](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/tree/1110a243fdf4706b3f48f1d95db1a4f5529b4d41) is fixed in embeddings.py. Downloads are checksum verified.
+- data/features/splits.csv records assignment. tfidf.joblib is the fitted training vectorizer. Only load trusted local joblib files. Each split directory contains ids.npy in matrix row order, structural.parquet, sparse tfidf.npz, embeddings.npy, lengths.npy, embedding.json, quality.parquet and cost.parquet. Both target tables have query IDs as index and 11 alphabetically ordered model columns. Never concatenate targets with input features.
+- reports/phase2_*.csv and phase2_pca.png are regenerated by the pipeline. Markdown reports describe the verified run. Raw data, model downloads and feature matrices are Git-ignored.
+
+## Feature contract
+
+Use the exact Phase 1 text, joining ordered prompt parts with two newlines without rewriting case or whitespace. Empty prompts fail validation. Structural features and TF-IDF consume full text. Structural words are Unicode word-character runs. Sentence boundaries are punctuation heuristics. English keyword counts and symbols are indicators, not calibrated measures of difficulty. TF-IDF uses lowercase word unigrams and bigrams, minimum document frequency 3, up to 30,000 features, sublinear term frequency and per-row L2 normalization. The vocabulary and IDF are fitted on training only.
+
+The pretrained WordPiece tokenizer applies its own normalization. Full lengths include CLS and SEP. Length-sorted batches use dynamic padding, attention-masked mean pooling and L2 normalization. Overlength sequences retain CLS, the first 254 content pieces and SEP. No query is dropped. Cache validation covers ordered IDs and exact text, model revision, execution parameters, runtime versions, dimensions and file checksums. The split, category, responses, scores, oracle choices and realized costs never enter the encoder.

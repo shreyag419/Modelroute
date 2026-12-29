@@ -7,3 +7,9 @@ pyarrow==19.0.0
 ipykernel==6.29.5
 nbconvert==7.16.6
 notebook>=7,<8
+scipy>=1.15,<2
+joblib>=1.4,<2
+threadpoolctl>=3.5,<4
+onnxruntime==1.26.0
+tokenizers==0.23.1
+pytest>=8,<10
