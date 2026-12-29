@@ -1,0 +1,8 @@
+{
+  "cost": "cost_boost_structural",
+  "quality": "quality_forest_structural",
+  "policy": "cap_1.0",
+  "parameters": {
+    "budget": 1.0
+  }
+}

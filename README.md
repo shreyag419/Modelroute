@@ -1,12 +1,38 @@
 # ModelRoute
 
-An offline study of cost-aware LLM selection with RouterBench. Phase 1 establishes baseline performance. Phase 2 prepares query representations and paired targets for supervised experiments. No router has been trained.
+An offline study of cost-aware LLM selection with RouterBench. Phase 1 establishes baseline performance. Phase 2 prepares query representations and paired targets for supervised experiments. Phase 3 fits and evaluates supervised routers using development data only.
 
-[Phase 1 findings](reports/feasibility.md) · [Phase 2 findings](reports/phase2_findings.md)
+[Phase 1 findings](reports/feasibility.md) · [Phase 2 findings](reports/phase2_findings.md) · [Phase 3 findings](reports/phase3_findings.md)
 
 ![Held-out baseline trade-offs](reports/tradeoff.png)
 
-## Local execution
+## Phase 3 · supervised routing
+
+With the existing Phase 2 artifacts, run [03_supervised_routing.ipynb](notebooks/03_supervised_routing.ipynb) or use these commands from the project root in the activated environment. Avoid rerunning the earlier notebooks during supervised development because Phase 1 evaluates the original test baselines.
+
+~~~sh
+python -m src.modelroute.models.train
+python -m src.modelroute.routing.evaluate
+python -m pytest -q tests/test_phase3.py tests/test_features.py -k "not exported_artifacts"
+~~~
+
+Use the same project and feature files in Colab. Copy data/processed/queries.parquet, data/features/splits.csv, data/features/tfidf.joblib and the train and validation directories under data/features. Install requirements.txt in a fresh runtime and restart the kernel if required. Match the scikit-learn version used to produce the vectorizer. Neither the test directory nor the raw pickle is needed. The Phase 3 notebook runs without downloading any models.
+
+[Configuration](configs/phase3.json) controls the seed, regressors, penalty and cap grid, illustrative mean spending limit and held-out development category. Refit after changing settings. The training module saves fitted pipelines, vectorizers, metadata and aligned predictions in artifacts/phase3/validation and artifacts/phase3/ood. The former contains models fitted on training only. Evaluation writes summary tables and selection metadata to reports/phase3. See [findings](reports/phase3_findings.md) for units, trade-offs, CPU timings and limitations.
+
+To replay the selected structural policy on new prompts after fitting, run this Python from the project root. Only load trusted local joblib artifacts. No LLM is called.
+
+~~~python
+from src.modelroute.features.text import extract
+from src.modelroute.routing.inference import recommend
+
+features = extract(["Explain the water cycle.", "Calculate 17 times 31."])
+print(recommend({"structural": features}))
+~~~
+
+The verified selection uses structural inputs for both targets. If a changed configuration selects another representation, supply aligned embeddings or TF-IDF transformed with the saved vectorizer as required by the chosen models.
+
+## Phases 1 and 2 · local execution
 
 Use Python 3.11–3.13. From the project root in PowerShell run
 
