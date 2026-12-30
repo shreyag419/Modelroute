@@ -6,6 +6,22 @@ An offline study of cost-aware LLM selection with RouterBench. Phase 1 establish
 
 ![Held-out baseline trade-offs](reports/tradeoff.png)
 
+## Phase 7 · final evaluation
+
+Start with the [executed notebook](notebooks/07_final_evaluation.ipynb), [research report](reports/phase7_findings.md) and [model card](reports/final_model_card.md). The [prospective protocol](reports/phase7/evaluation_protocol.md) accepted TF-IDF Ridge for unconstrained quality, Q90 for balanced routing and fixed-quality pacing under the tight budget. LinUCB failed the adaptive mode criteria. The held-out queries had descriptive baselines in Phase 1.
+
+The notebook reads archived tables without opening outcomes. For the complete local verification below, retain the original trusted artifacts and byte-identical files listed in [sha256.json](reports/phase7/sha256.json). Run from the repository root using the existing environment.
+
+~~~sh
+python -m src.modelroute.evaluation.integrity --verify
+python -m src.modelroute.evaluation.statistics
+python -m src.modelroute.evaluation.analysis
+python -m pytest -q tests/test_phase7.py tests/test_phase6.py tests/test_phase5.py tests/test_phase4.py tests/test_phase3.py tests/test_features.py -k "not exported_artifacts"
+python -m nbconvert --to notebook --execute --inplace notebooks/07_final_evaluation.ipynb
+~~~
+
+The [evaluation modules](src/modelroute/evaluation) separate the development sweep, pre-access audit, one-time frozen evaluation, statistical tests, CPU benchmark and reporting. Local trajectories and the opening marker stay in ignored artifacts/phase7. The original frozen run is guarded against accidental repetition. See the research report for reproduction in an independent workspace. Changing line endings can invalidate byte hashes.
+
 ## Phase 6 · adaptive contextual bandits
 
 Read the [Phase 6 findings](reports/phase6_findings.md) or open the [executed notebook](notebooks/06_adaptive_contextual_bandits.ipynb). The [simulator and policies](src/modelroute/bandits) replay historical RouterBench feedback for one chosen model per arrival. In 1,150 development runs, adaptation improved reward on math at the standard budget but lost to fixed supervised routing on stationary traffic. Predicted affordability cannot guarantee the final bill.

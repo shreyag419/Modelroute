@@ -1,0 +1,5 @@
+mode,policy,compliance,spend,evidence,accepted
+maximum,ridge,True,True,True,True
+balanced,q90,True,True,True,True
+sensitive,fixed_paced,True,True,True,True
+adaptive,budget,True,False,False,False

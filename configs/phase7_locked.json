@@ -1,0 +1,106 @@
+{
+  "seeds": [
+    17,
+    42,
+    73,
+    101,
+    157
+  ],
+  "budgets": {
+    "standard": [
+      1.0,
+      0.5
+    ],
+    "tight": [
+      0.5,
+      0.15
+    ]
+  },
+  "pca": 8,
+  "projection_seed": 42,
+  "segment": 900,
+  "window": 100,
+  "minimum_feedback": 20,
+  "ridge": 4.0,
+  "epsilon": 0.1,
+  "ucb": 0.35,
+  "thompson": 0.18,
+  "dual_step": 0.08,
+  "reward_price": 0.1,
+  "drift_miss": 0.2,
+  "drift_factor": 0.35,
+  "recovery_coverage": 0.85,
+  "recovery_service": 0.8,
+  "policies": [
+    "cheapest",
+    "strongest",
+    "uniform",
+    "ridge",
+    "forest_cap",
+    "huber_penalty",
+    "q90",
+    "risk_q90",
+    "fixed_paced",
+    "greedy",
+    "budget",
+    "oracle"
+  ],
+  "tests": [
+    [
+      "stationary",
+      "standard",
+      "ridge",
+      "strongest",
+      -0.015
+    ],
+    [
+      "stationary",
+      "standard",
+      "q90",
+      "risk_q90",
+      -0.005
+    ],
+    [
+      "stationary",
+      "tight",
+      "fixed_paced",
+      "cheapest",
+      0.01
+    ],
+    [
+      "abrupt",
+      "standard",
+      "budget",
+      "fixed_paced",
+      0.005
+    ],
+    [
+      "abrupt",
+      "standard",
+      "budget",
+      "risk_q90",
+      0.005
+    ]
+  ],
+  "draws": 5000,
+  "bootstrap_seed": 708,
+  "service_floor": 0.95,
+  "cap_rate_ceiling": 0.01,
+  "terminal_breaches": 0,
+  "matched_relative": 0.03,
+  "alpha": 0.05,
+  "correction": "Holm",
+  "primary": "quality_per_request",
+  "artifacts": [
+    "phase5/development",
+    "phase5/grade-school-math",
+    "phase6"
+  ],
+  "risk_weight": 0.25,
+  "modes": {
+    "maximum": "ridge",
+    "balanced": "q90",
+    "sensitive": "fixed_paced",
+    "adaptive": "budget"
+  }
+}

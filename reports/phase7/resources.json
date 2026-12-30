@@ -1,0 +1,15 @@
+{
+  "classical_s": 0.34687180002219975,
+  "total_s": 0.734031300060451,
+  "initial_mib": 329.08203125,
+  "classical_mib": 394.3671875,
+  "loaded_mib": 429.375,
+  "end_mib": 547.69921875,
+  "bytes": {
+    "estimators.joblib": 43333324,
+    "calibration.joblib": 12126,
+    "development_transform.joblib": 15754,
+    "model_quint8_avx2.onnx": 23046789,
+    "tokenizer.json": 466247
+  }
+}
