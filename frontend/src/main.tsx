@@ -1,0 +1,454 @@
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Activity,
+  ArrowRight,
+  BookOpen,
+  Boxes,
+  ChevronRight,
+  FlaskConical,
+  GitFork,
+  History as HistoryIcon,
+  LayoutDashboard,
+  Menu,
+  Settings2,
+  SquareTerminal,
+  Waypoints,
+  X,
+  RefreshCw,
+  Server,
+  Plus,
+} from "lucide-react";
+import {
+  api,
+  Decision,
+  Mode,
+  Session,
+  Stats,
+  Model,
+  Research,
+  money,
+} from "./api";
+import {
+  ModeSelect,
+  Predictions,
+  Recommendation,
+  SessionEditor,
+} from "./components";
+import { Overview, Lab, Explorer, Settings, History } from "./pages";
+import "./style.css";
+
+const nav = [
+  [
+    "Overview",
+    LayoutDashboard,
+    "Activity in this workspace, based on logged decisions.",
+  ],
+  [
+    "Playground",
+    SquareTerminal,
+    "Compare 11 language models and find the best route for your prompt.",
+  ],
+  [
+    "Model Explorer",
+    Boxes,
+    "Inspect historical candidates alongside the latest logged predictions.",
+  ],
+  [
+    "Research Lab",
+    FlaskConical,
+    "Seven research phases · historical observations only.",
+  ],
+  [
+    "Request History",
+    HistoryIcon,
+    "Search decisions or select a timestamp to inspect the full comparison.",
+  ],
+  [
+    "Settings",
+    Settings2,
+    "Configure this browser, manage budgets and inspect inference versions.",
+  ],
+] as const;
+const samples = [
+  [
+    "Code",
+    "Write a Python function that merges overlapping intervals. Explain the time complexity and include two edge cases.",
+  ],
+  [
+    "Math",
+    "A train travels 180 miles in 3 hours. How far will it travel in 45 minutes at the same speed?",
+  ],
+  [
+    "Writing",
+    "Write a concise product update explaining why a scheduled release has been delayed by one week.",
+  ],
+];
+function Playground({
+  sessions,
+  sid,
+  change,
+  refresh,
+}: {
+  sessions: Session[];
+  sid: string;
+  change: (id: string) => void;
+  refresh: () => void;
+}) {
+  const [prompt, P] = useState(samples[0][1]),
+    [mode, M] = useState<Mode>(localStorage.mode || "balanced"),
+    [cap, C] = useState(localStorage.cap || "1");
+  const [d, D] = useState<Decision>(),
+    [busy, B] = useState(false),
+    [error, E] = useState(""),
+    [editor, U] = useState(false);
+  const session = sessions.find((x) => x.id === sid);
+  const allowed =
+    !!prompt.trim() &&
+    (mode !== "balanced" || (!!cap && +cap >= 0 && +cap <= 100)) &&
+    (mode !== "saver" || !!session);
+  async function submit(preview = false) {
+    if (!allowed) return;
+    E("");
+    B(true);
+    D(undefined);
+    try {
+      const response = await api<Decision>(
+        preview ? "/api/compare" : "/api/route",
+        {
+          prompt,
+          policy: mode,
+          cap: mode === "balanced" ? +cap : undefined,
+          session_id: mode === "saver" ? sid : undefined,
+        },
+      );
+      D(response);
+      if (!preview) refresh();
+    } catch (e) {
+      E((e as Error).message);
+    } finally {
+      B(false);
+    }
+  }
+  useEffect(() => {
+    if (mode !== "saver") submit(true);
+  }, []);
+  return (
+    <>
+      <div className="two play">
+        <section>
+          <div className="between">
+            <h2>
+              <SquareTerminal /> Prompt
+            </h2>
+            <button
+              className="textbtn"
+              disabled={busy}
+              onClick={() => {
+                P("");
+                D(undefined);
+              }}
+            >
+              Clear
+            </button>
+          </div>
+          <div className="prompt">
+            <textarea
+              aria-label="Prompt"
+              placeholder="Enter your prompt here…"
+              maxLength={12000}
+              disabled={busy}
+              value={prompt}
+              onChange={(e) => {
+                P(e.target.value);
+                D(undefined);
+              }}
+            />
+            <div className="between">
+              <div className="samples">
+                {samples.map(([k, v]) => (
+                  <button
+                    key={k}
+                    disabled={busy}
+                    onClick={() => {
+                      P(v);
+                      D(undefined);
+                    }}
+                  >
+                    {k}
+                  </button>
+                ))}
+              </div>
+              <small>{prompt.length} / 12,000</small>
+            </div>
+          </div>
+          <fieldset disabled={busy}>
+            <ModeSelect
+              mode={mode}
+              onChange={(v) => {
+                M(v);
+                D(undefined);
+              }}
+            />
+            {mode === "balanced" ? (
+              <label>
+                Cost cap · USD / 1K
+                <input
+                  aria-label="Cost cap"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="any"
+                  value={cap}
+                  onChange={(e) => {
+                    C(e.target.value);
+                    D(undefined);
+                  }}
+                />
+              </label>
+            ) : mode === "saver" ? (
+              <label>
+                Session
+                <select
+                  aria-label="Session"
+                  value={sid}
+                  onChange={(e) => {
+                    change(e.target.value);
+                    D(undefined);
+                  }}
+                >
+                  <option value="">Choose session</option>
+                  {sessions.map((s) => (
+                    <option value={s.id} key={s.id}>
+                      {s.id.slice(0, 8)} · {money(s.remaining, 6)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p>No cap or session budget is applied.</p>
+            )}
+          </fieldset>
+          {mode === "saver" && (
+            <button className="textbtn" onClick={() => U(!editor)}>
+              <Plus /> {editor ? "Close session editor" : "New budget session"}
+            </button>
+          )}
+          <div className="flex gap-3 mt-5">
+            <button disabled={!allowed || busy} onClick={() => submit(true)}>
+              Preview
+            </button>
+            <button
+              className="primary grow"
+              disabled={!allowed || busy}
+              onClick={() => submit()}
+            >
+              {busy ? "Routing…" : "Route prompt"} <ArrowRight />
+            </button>
+          </div>
+          <p className="fine">
+            Preview skips logging. Routing saves the decision, never the prompt.
+          </p>
+          {error && <p role="alert">{error}</p>}
+        </section>
+        {d ? (
+          <Recommendation d={d} />
+        ) : (
+          <section className="waiting">
+            <Waypoints />
+            <h2>
+              {busy
+                ? "Evaluating 11 candidates…"
+                : "Ready for a recommendation"}
+            </h2>
+            <p>
+              {mode === "saver" && !session
+                ? "Select or create a session."
+                : "Preview the estimates or route this prompt."}
+            </p>
+          </section>
+        )}
+      </div>
+      {mode === "saver" && editor && (
+        <SessionEditor
+          sessions={sessions}
+          change={(id) => {
+            change(id);
+            U(false);
+            D(undefined);
+          }}
+        />
+      )}
+      {d && (
+        <>
+          <div className="resultlabel">
+            <span>{d.id ? "Logged decision" : "Preview · not logged"}</span>{" "}
+            Historical cost estimates · no provider call
+          </div>
+          <Predictions d={d} />
+        </>
+      )}
+    </>
+  );
+}
+
+function App() {
+  const initial = nav.findIndex(
+    (x) => x[0] === decodeURIComponent(location.hash.slice(1)),
+  );
+  const [page, set] = useState(initial < 0 ? 1 : initial),
+    [menu, toggle] = useState(false),
+    [epoch, update] = useState(0);
+  const [sessions, S] = useState<Session[]>([]),
+    [sid, choose] = useState(localStorage.session || ""),
+    [stats, A] = useState<Stats>(),
+    [items, I] = useState<Decision[]>([]);
+  const [models, O] = useState<Model[]>([]),
+    [research, R] = useState<Research>(),
+    [status, H] = useState("Connecting"),
+    [error, E] = useState("");
+  const refresh = () => update((x) => x + 1);
+  function change(id: string) {
+    localStorage.session = id;
+    choose(id);
+    refresh();
+  }
+  useEffect(() => {
+    window.onhashchange = () => {
+      const i = nav.findIndex(
+        (x) => x[0] === decodeURIComponent(location.hash.slice(1)),
+      );
+      set(i < 0 ? 1 : i);
+      toggle(false);
+      window.scrollTo(0, 0);
+    };
+  }, []);
+  useEffect(() => {
+    let current = true;
+    E("");
+    async function load() {
+      try {
+        const health = await api<{ status: string }>("/health");
+        if (!current) return;
+        H(health.status);
+        const s = await api<Session[]>("/api/sessions");
+        if (current) S(s);
+        if (page === 0) A(await api<Stats>("/api/analytics"));
+        if (page === 2) O(await api<Model[]>("/api/models"));
+        if (page === 3) R(await api<Research>("/api/research/results"));
+        if ([0, 2, 4].includes(page)) {
+          const rows: Decision[] = [];
+          const limit = page === 4 ? 200 : 5;
+          while (current) {
+            const batch = await api<Decision[]>(
+              "/api/history?limit=" + limit + "&offset=" + rows.length,
+            );
+            rows.push(...batch);
+            if (batch.length < limit || page !== 4) break;
+          }
+          if (current) I(rows);
+        }
+      } catch (e) {
+        if (current) {
+          H("Offline");
+          E((e as Error).message);
+        }
+      }
+    }
+    load();
+    return () => {
+      current = false;
+    };
+  }, [page, epoch]);
+  return (
+    <>
+      <aside className={menu ? "open" : ""}>
+        <a className="brand" href="#Playground">
+          <span>
+            <GitFork />
+          </span>
+          ModelRoute
+        </a>
+        <small>WORKSPACE</small>
+        {nav.map(([name, Icon], i) => (
+          <a
+            key={name}
+            href={"#" + name}
+            className={page === i ? "active" : ""}
+            onClick={() => toggle(false)}
+          >
+            <Icon />
+            {name}
+          </a>
+        ))}
+        <div className="foot">
+          <a href="/docs" target="_blank">
+            <BookOpen /> API documentation
+          </a>
+          <div className="engine">
+            <Server />
+            <div>
+              <b>Local inference</b>
+              <p>Phase 7 · RouterBench</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+      {menu && (
+        <button
+          aria-label="Close menu"
+          className="shade"
+          onClick={() => toggle(false)}
+        />
+      )}
+      <main>
+        <header>
+          <button
+            className="mobile"
+            aria-label="Menu"
+            onClick={() => toggle(!menu)}
+          >
+            {menu ? <X /> : <Menu />}
+          </button>
+          <span>Workspace</span>
+          <ChevronRight />
+          <b>{nav[page][0]}</b>
+          <div className="ml-auto flex gap-4 items-center">
+            <span className={status === "ready" ? "ready" : "muted"}>
+              <Activity />
+              {status === "ready" ? "API online" : status}
+            </span>
+            <button aria-label="Refresh" onClick={refresh}>
+              <RefreshCw />
+            </button>
+          </div>
+        </header>
+        <article>
+          <h1>{page === 1 ? "Routing Playground" : nav[page][0]}</h1>
+          <p className="subtitle">{nav[page][2]}</p>
+          {error && (
+            <p role="alert">
+              {error} <button onClick={refresh}>Retry</button>
+            </p>
+          )}
+          {page === 1 ? (
+            <Playground {...{ sessions, sid, change, refresh }} />
+          ) : page === 0 && stats ? (
+            <Overview {...{ stats, sessions, items }} />
+          ) : page === 2 ? (
+            <Explorer models={models} last={items[0]} />
+          ) : page === 3 && research ? (
+            <Lab r={research} />
+          ) : page === 4 ? (
+            <History items={items} />
+          ) : page === 5 ? (
+            <Settings {...{ sessions, change }} preferences={refresh} />
+          ) : (
+            !error && <p>Loading…</p>
+          )}
+        </article>
+      </main>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

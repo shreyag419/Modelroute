@@ -13,3 +13,8 @@ __pycache__/
 *.npy
 artifacts/
 *.joblib
+
+*.sqlite3*
+node_modules/
+dist/
+.env.local
