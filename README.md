@@ -1,294 +1,726 @@
 # ModelRoute
 
-## Phase 8 · local routing console
+### Intelligent LLM Routing & Inference Optimization
 
-ModelRoute recommends one of eleven historical language models from the prompt alone. A larger model can cost more without earning more benchmark credit. The console compares predicted quality, expected cost and upper cost estimates before choosing a route. No provider account, paid service or generation API is involved.
+A machine learning-powered routing platform that intelligently selects large language models based on predicted response quality, inference cost, uncertainty and budget constraints.
 
-[Playground](http://127.0.0.1:8080) · [API documentation](http://127.0.0.1:8080/docs) · [Model card](reports/final_model_card.md) · [Phase 7 statistical results](reports/phase7_findings.md)
 
-![Playground with a real unlogged prompt preview](docs/playground.png)
+## Overview
 
-[Overview with four browser smoke-test requests](docs/overview.png) · [Research Lab](docs/research.png) · [Mobile layout](docs/mobile.png)
+Not every query requires the most powerful or expensive language model.
 
-### Choose a mode
+While complex reasoning tasks may benefit from stronger LLMs, simpler requests can often be handled by less expensive alternatives. Selecting a single model for every request leads to unnecessary inference expenditure, inefficient resource utilization and limited control over operational budgets.
 
-| Mode | Selection rule | Phase 7 credit per arrival | Historical USD per 1,000 |
-|---|---|---:|---:|
-| Balanced, default | Highest mapped forest score among Q90-affordable arms | .67574 | .22904 |
-| Maximum Quality | Highest clipped TF-IDF Ridge prediction | .78225 | 2.74213 |
-| Budget Saver | Risk-adjusted fixed quality, Q90 gate and cumulative pacing | .65269 | .14901 |
-| Adaptive Research | LinUCB under simulated feedback, Research Lab only | Rejected | Rejected |
+**ModelRoute addresses this problem through learned, query-dependent LLM selection.**
 
-Balanced uses a per-request predicted cap of $1 per thousand by default ($0.001 per call) with no cumulative enforcement. Maximum rejects budget and session arguments and can be expensive. Saver requires an isolated session. Its default $0.015 total for 100 arrivals targets $0.15 per thousand with a $0.50 per thousand cap. Different settings are exploratory. A zero Balanced cap can demonstrate abstention. **These are historical estimates, never a hard limit or provider invoice.** The model roster may no longer be commercially available.
+Instead of relying on static rules or external LLMs to make routing decisions, ModelRoute uses trained machine learning models to estimate candidate-level response quality and inference costs before selecting an appropriate model.
 
-On 7,301 held-out queries, Ridge saved 16.84% relative to the strongest fixed arm. Ridge and Q90 passed their specified noninferiority tests (Holm-adjusted p = .001 each). This does not prove superior quality. Balanced exceeded the cap 11 times. Offline adaptive LinUCB failed both shift comparisons (adjusted p = .6464 and .7271) and spent more than allowed by the matched-spending rule. Simultaneous conformal coverage was zero during math shift. See the [locked protocol](reports/phase7/evaluation_protocol.md). Phase 1 exposed descriptive held-out baselines. The frozen partition is consumed. Phase 8 uses published summaries and eligible development observations only. Do not rerun frozen evaluation for the app.
+The platform combines predictive modeling, uncertainty-aware optimization, budget management and experimental adaptive learning within a complete full-stack application.
 
-### Architecture
+The core routing engine operates independently of external LLM APIs and does not require paid API keys.
 
-~~~mermaid
-flowchart LR
-    A[React + TypeScript] --> N[NGINX or Vite]
-    N --> F[FastAPI]
-    F --> I[Prompt features and estimators]
-    B[Verified read-only bundle] --> I
-    I --> P[Q90 / Ridge / fixed pacing]
-    P --> S[(SQLite via SQLAlchemy)]
-    T[Trusted cost feedback] --> F
-    F --> R[Published research aggregates]
-~~~
+---
 
-- **Playground** opens a real preview of an example prompt. Preview never charges a session or writes a decision. Route prompt records a recommendation. The latency is server-side feature extraction, predictions and decision including lock wait, excluding the final database insert, HTTP transit and external generation.
-- **Overview and Request History** read only the current browser workspace. Inspect a timestamp, filter decisions, or export matching records to CSV. Empty workspaces contain no sample activity.
-- **Model Explorer** compares the latest logged prediction with historical means. **Research Lab** displays Phase 1–7 aggregates. Its stepper replays recorded 100-request development windows from Phase 6, not live training. **Settings** manages local defaults, sessions, model hashes and privacy information.
+## Key Results
 
-### Prepare trusted artifacts
+| Metric | Result |
+|---|---:|
+| Balanced-mode inference cost reduction | **93.05%** |
+| Maximum-quality inference cost reduction | **16.84%** |
+| Balanced-mode budget violation rate | **0.151%** |
+| Balanced-mode service rate | **100%** |
+| Median balanced routing latency | **11.58 ms** |
+| Held-out evaluation queries | **7,301** |
+| Candidate LLMs | **11** |
+| Sequential bandit experiments | **1,150** |
+| Passing automated tests | **83** |
 
-Use Python 3.13 and run commands from the repository root. The Git repository excludes serialized models. An ordinary clone needs the verified private archive from the research workspace. No artifacts are downloaded automatically.
+Cost reductions are measured against the strongest fixed-model baseline using historical RouterBench costs.
 
-~~~sh
-# On the original research workstation only
-python -m backend.package
+Maximum-quality routing achieved statistically noninferior quality, while balanced routing achieved greater cost savings with a measurable quality trade-off.
 
-# On a fresh checkout with a trusted copy of that output
-python -m backend.package --restore /path/to/modelroute-p7.zip
-~~~
+---
 
-Packaging reads estimators.joblib, calibration.joblib and metadata.json from artifacts/phase5/development plus configs/phase7_locked.json. It stages artifacts/serving and produces artifacts/modelroute-p7.zip. Both restore and startup verify the four byte-level SHA-256 values pinned in [package.py](backend/package.py) from the Phase 7 inventory. Restore reads only the exact allowed members. Never load arbitrary joblib files. Model loading happens once per worker. A missing or incompatible bundle returns HTTP 503. Keep the original binary versions and line endings. Do not relax hashes or silently train substitutes.
+## Features
 
-### Local deployment
+### Intelligent Model Routing
 
-With the bundle staged, start Docker Desktop or Docker Engine with Compose v2. No credentials are needed.
+- Query-dependent LLM selection using trained ML predictors.
+- Candidate-level quality and inference cost estimation.
+- Multiple optimization strategies.
+- Conservative cost estimation through quantile regression.
+- Explicit abstention when estimated budget requirements cannot be satisfied.
+- Candidate comparisons and model-derived decision factors.
 
-~~~sh
-docker compose up --build -d --wait
-docker compose ps
-# Stop without deleting the named records volume
-docker compose down
-~~~
+### Budget Management
 
-Open [127.0.0.1:8080](http://127.0.0.1:8080). The API runs as a non-root user behind NGINX. Only loopback is published. Copy [.env.example](.env.example) to .env for optional Compose overrides. To run without containers, activate a virtual environment, then use two terminals.
+- Persistent, isolated budget sessions.
+- Cumulative spending tracking.
+- Configurable spending limits and request horizons.
+- Budget-aware model selection.
+- Dynamic spending allocation through fixed-quality pacing.
+- Separate tracking of estimated and observed expenditure.
 
-~~~sh
-python -m pip install -r backend/requirements.txt pytest
-python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-access-log
-~~~
+### Uncertainty and Reliability
 
-~~~sh
-cd frontend
-npm ci
-npm run dev -- --host 127.0.0.1
-~~~
+- Fractional quality calibration.
+- Quantile-based cost prediction.
+- Conformal prediction bounds.
+- Ensemble disagreement analysis.
+- Distribution-shift detection.
+- Adaptive cost recalibration.
+- Coverage and budget violation monitoring.
 
-Use Node 22.17 or newer in the 22 series. Open [the development console](http://127.0.0.1:5173). The development SQLite file defaults to modelroute.sqlite3. Docker keeps its own volume. Browser storage is origin-specific.
+### Research and Experimentation
 
-### API usage and privacy
+- Contextual bandit algorithms.
+- Sequential feedback simulation.
+- Cost-quality Pareto analysis.
+- Distribution-shift experiments.
+- Ablation studies.
+- Grouped bootstrap confidence intervals.
+- Statistical hypothesis testing.
+- Multiple-comparison correction.
 
-Use a private high-entropy UUID as X-Workspace. The browser creates and stores one automatically. The database stores its hash. Treat it as a bearer secret. Clearing browser storage loses access and does not delete the records. Raw prompt logging is disabled. Application records include timing, chosen model, all predictions, artifact/policy version, session state and optional observed cost. The API limits bodies to 64 KiB and prompts to 12,000 characters.
+### Full-Stack Application
 
-~~~python
-import httpx
-import uuid
+- Interactive routing playground.
+- Real-time ML inference.
+- Model comparison dashboard.
+- Request history and CSV export.
+- Research visualization lab.
+- Persistent budget sessions.
+- REST API with interactive documentation.
+- Responsive frontend.
+- Docker-based local deployment.
 
-headers = {"X-Workspace": str(uuid.uuid4())}
-with httpx.Client(base_url="http://127.0.0.1:8080", headers=headers) as client:
-    payload = {"prompt": "Explain why binary search requires sorted input.", "policy": "balanced", "cap": 1.0}
-    result = client.post("/api/compare", json=payload).raise_for_status().json()
-    print(result["selected"] or result["reason"])
-    session = client.post("/api/sessions", json={"horizon": 100, "total_usd": 0.015, "cap": 0.5}).json()
-    decision = client.post("/api/route", json={"prompt": payload["prompt"], "policy": "saver",
-                           "session_id": session["id"]}).raise_for_status().json()
-    print(decision["session"])
-~~~
+---
 
-| Methods | Paths |
+## Application Preview
+
+### Overview Dashboard
+
+Monitor routing activity, estimated expenditure, model-selection distributions, budget utilization and inference latency.
+
+![Overview Dashboard](docs/overview.png)
+
+### Routing Playground
+
+Enter a query, configure a routing strategy and inspect the selected LLM alongside predicted quality, estimated inference cost and candidate comparisons.
+
+### Model Explorer
+
+Explore all eleven benchmark models, compare historical performance and inspect candidate-level predictions.
+
+### Research Lab
+
+Explore experimental findings, statistical comparisons, calibration behavior, contextual bandit experiments and workload-shift simulations.
+
+![Research Lab](docs/research.png)
+
+### Request History
+
+Inspect previous routing decisions, filter requests, analyze budget feasibility and export routing records.
+
+### Responsive Interface
+
+![Mobile Interface](docs/mobile.png)
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    A[User Query] --> B[React Frontend]
+    B --> C[FastAPI Backend]
+    C --> D[Input Validation]
+    D --> E[Feature Extraction]
+
+    E --> F[Quality Prediction]
+    E --> G[Expected Cost Prediction]
+    E --> H[Conservative Cost Prediction]
+
+    F --> I[Routing Decision Engine]
+    G --> I
+    H --> I
+
+    J[Routing Strategy] --> I
+    K[Budget Session State] --> I
+
+    I --> L{Routing Decision}
+    L --> M[Selected LLM]
+    L --> N[Explicit Abstention]
+
+    M --> O[Routing Response]
+    N --> O
+
+    O --> P[Frontend Visualization]
+    O --> Q[Request Logs and Analytics]
+
+    Q --> R[(SQLite Database)]
+    R --> K
+```
+
+The architecture separates feature extraction, predictive modeling, routing optimization and application serving.
+
+Trained artifacts are loaded during backend initialization, allowing the inference service to execute routing decisions without retraining models for individual requests.
+
+---
+
+## Routing Strategies
+
+ModelRoute provides three validated routing strategies.
+
+| Strategy | Selected Policy | Objective |
+|---|---|---|
+| Maximum Quality | TF-IDF Ridge | Maximize predicted response quality |
+| Balanced | Quantile Q90 | Balance quality with conservative cost estimation |
+| Budget Saver | Fixed-quality pacing | Optimize quality under cumulative spending constraints |
+
+### Maximum Quality
+
+Selects the candidate model with the highest predicted response quality.
+
+This strategy prioritizes quality over spending and does not enforce user spending constraints.
+
+### Balanced
+
+The default routing strategy.
+
+Uses conservative quantile-based cost estimates to filter candidate models before selecting an appropriate model based on predicted quality.
+
+Designed for workloads where both inference quality and spending reliability matter.
+
+### Budget Saver
+
+Maintains session-level budget state and dynamically manages spending across incoming requests.
+
+Uses fixed-quality pacing, estimated affordability, remaining budget and workload horizon to guide routing decisions.
+
+### Adaptive Research
+
+Contextual bandit policies are available as experimental research components.
+
+Although adaptive learning demonstrated benefits under certain distribution shifts, it failed the predefined final acceptance criteria for a validated application routing mode.
+
+Consequently, adaptive LinUCB is not enabled as a standard routing strategy.
+
+---
+
+## Machine Learning Methodology
+
+### Dataset
+
+ModelRoute uses the official [RouterBench dataset](https://github.com/withmartian/routerbench), a benchmark designed for evaluating multi-LLM routing systems.
+
+The dataset provides query-level observations across candidate language models, including benchmark quality and inference cost information.
+
+The implementation retains fractional quality scores rather than converting all outcomes into binary correctness labels.
+
+Dataset preparation includes:
+
+- Query normalization.
+- Missing-value handling.
+- Feature extraction.
+- Candidate-level target construction.
+- Group-aware data partitioning.
+- Training and calibration isolation.
+- Leakage prevention.
+- Held-out evaluation.
+
+Generated responses, recorded outcomes and benchmark category labels are excluded from runtime routing features.
+
+### Feature Engineering
+
+The routing system represents incoming queries through textual and structural features.
+
+These include TF-IDF representations and query-derived structural characteristics.
+
+Feature preprocessing is fitted on eligible training partitions and reused during inference.
+
+### Predictive Modeling
+
+Multiple supervised learning approaches were implemented and evaluated.
+
+| Model | Responsibility |
 |---|---|
-| GET | /health, /api/models, /api/policies, /api/versions, /api/card, /api/research/results |
-| POST | /api/compare, /api/route, /api/feedback |
-| GET | /api/history?limit=100&offset=0, /api/analytics |
-| GET and POST | /api/sessions |
-| GET | /api/sessions/{session_id} |
-| POST | /api/sessions/{session_id}/reset |
+| TF-IDF Ridge Regression | Quality prediction and maximum-quality routing |
+| Random Forest | Fractional quality estimation |
+| Histogram Gradient Boosting | Expected inference cost prediction |
+| Quantile Regression | Conservative inference cost prediction |
+| Neural Ranking Models | Experimental candidate ranking |
+| Ensemble Models | Prediction disagreement and uncertainty analysis |
 
-The original estimator pipeline computes quality and boosted point and quantile costs. The fixed controller has no linear residual updates or exploration, so serving skips the unused MiniLM coordinates. A forest disagreement warning uses the existing calibration threshold. Risk adjustment, decision scores and chosen-price corrections follow the Phase 6 fixed policy. SQLite BEGIN IMMEDIATE serializes budget changes. Each affordable or rejected arrival within an open window advances the horizon. Exhausted sessions abstain. Reset starts a new window and retains earlier decisions.
+Model selection is based on empirical evaluation rather than algorithmic complexity.
 
-Pacing uses point estimates as simulated costs until trusted reconciliation. This differs from the immediate actual-cost feedback in the offline study. The controller never receives invented quality. POST /api/feedback accepts decision_id and cost_usd once for a served decision, with the same workspace and an additional Authorization bearer token matching server-only FEEDBACK_TOKEN. Disabled by default. Only an operator with reliable, comparable charge records should set it. Corrections rebuild the current ledger in order without changing past choices. Observed totals cover reported calls only. A decision's session snapshot reflects routing time. GET the session for its latest balance.
+### Cost-Aware Routing
 
-### Verification and repository map
+For a query \(x\) and candidate model \(m\), the routing system estimates:
 
-~~~sh
-python -m pytest -q tests/test_phase8.py
-cd frontend
-npm test
-npm run build
-# Running Compose and installed Chrome required
-npm run smoke
-~~~
+- Predicted response quality.
+- Expected inference cost.
+- Conservative inference cost.
+- Estimated affordability.
 
-Local model tests require the trusted bundle. Development parity additionally needs the original research dependencies and Phase 6 development cache. [CI](.github/workflows/phase8.yml) checks artifact-free behavior, components, build and Compose. The main branch can run integrated checks with a private HTTPS archive URL in MODELROUTE_BUNDLE_URL. No bundle or secret is committed.
+The balanced routing objective can be expressed as:
 
-~~~text
-backend/             API, inference, artifact verification, schemas, SQLite and Dockerfile
-frontend/            React, Vite, Tailwind, Recharts, component and Chrome tests, NGINX
-src/modelroute/      unchanged ML and evaluation modules
-configs/ notebooks/  research settings and executed notebooks
-reports/ docs/       historical findings and application screenshots
-tests/               Python research and serving tests
-compose.yaml         local two-service deployment
-~~~
+```text
+Select the candidate with maximum predicted quality
+subject to its conservative estimated cost
+satisfying the configured per-request budget.
+```
 
-This is a local deployment. Before exposing it publicly, add authenticated accounts and authorization, TLS, request quotas, secret rotation, backups and data retention controls. SQLite serializes writes and dashboard history scales with the workspace. Test concurrency and move to a managed transactional database before scaling. Future provider integration requires explicit consent, current pricing, enforceable reservations and fresh workload evaluation. No live provider integration or public cloud deployment is included.
+If no candidate satisfies the estimated affordability requirement, the router can explicitly abstain.
 
-## Research archive
+Predicted affordability is not equivalent to a guaranteed provider spending limit.
 
-An offline study of cost-aware LLM selection with RouterBench. Phase 1 establishes baseline performance. Phase 2 prepares query representations and paired targets for supervised experiments. Phase 3 fits and evaluates supervised routers using development data only. Phase 4 compares these policies with multi-output neural regression and tie-aware ranking. Phase 5 measures budget reliability and uncertainty under benchmark shift.
+### Uncertainty Estimation
 
-[Phase 1 findings](reports/feasibility.md) · [Phase 2 findings](reports/phase2_findings.md) · [Phase 3 findings](reports/phase3_findings.md) · [Phase 4 findings](reports/phase4_findings.md) · [Phase 5 findings](reports/phase5_findings.md)
+ModelRoute investigates several approaches for estimating predictive uncertainty:
 
-![Held-out baseline trade-offs](reports/tradeoff.png)
+- Isotonic regression.
+- Marginal conformal prediction.
+- Simultaneous conformal prediction.
+- Quantile regression.
+- Random Forest disagreement.
+- Neural ensemble disagreement.
+- Semantic unfamiliarity detection.
 
-## Phase 7 · final evaluation
+Conservative cost estimation substantially reduced observed budget violations.
 
-Start with the [executed notebook](notebooks/07_final_evaluation.ipynb), [research report](reports/phase7_findings.md) and [model card](reports/final_model_card.md). The [prospective protocol](reports/phase7/evaluation_protocol.md) accepted TF-IDF Ridge for unconstrained quality, Q90 for balanced routing and fixed-quality pacing under the tight budget. LinUCB failed the adaptive mode criteria. The held-out queries had descriptive baselines in Phase 1.
+However, quality calibration did not consistently improve prediction accuracy, and simultaneous conformal coverage proved unreliable under certain distribution shifts.
 
-The notebook reads archived tables without opening outcomes. For the complete local verification below, retain the original trusted artifacts and byte-identical files listed in [sha256.json](reports/phase7/sha256.json). Run from the repository root using the existing environment.
+These negative findings are retained as part of the research.
 
-~~~sh
-python -m src.modelroute.evaluation.integrity --verify
-python -m src.modelroute.evaluation.statistics
-python -m src.modelroute.evaluation.analysis
-python -m pytest -q tests/test_phase7.py tests/test_phase6.py tests/test_phase5.py tests/test_phase4.py tests/test_phase3.py tests/test_features.py -k "not exported_artifacts"
-python -m nbconvert --to notebook --execute --inplace notebooks/07_final_evaluation.ipynb
-~~~
+### Adaptive Learning
 
-The [evaluation modules](src/modelroute/evaluation) separate the development sweep, pre-access audit, one-time frozen evaluation, statistical tests, CPU benchmark and reporting. Local trajectories and the opening marker stay in ignored artifacts/phase7. The original frozen run is guarded against accidental repetition. See the research report for reproduction in an independent workspace. Changing line endings can invalidate byte hashes.
+The experimental adaptive routing environment uses contextual bandits to investigate sequential learning from selected-model feedback.
 
-## Phase 6 · adaptive contextual bandits
+Implemented approaches include:
 
-Read the [Phase 6 findings](reports/phase6_findings.md) or open the [executed notebook](notebooks/06_adaptive_contextual_bandits.ipynb). The [simulator and policies](src/modelroute/bandits) replay historical RouterBench feedback for one chosen model per arrival. In 1,150 development runs, adaptation improved reward on math at the standard budget but lost to fixed supervised routing on stationary traffic. Predicted affordability cannot guarantee the final bill.
+- Epsilon-greedy contextual routing.
+- LinUCB.
+- Linear Thompson Sampling.
+- Supervised warm-start bandits.
+- Budget-aware contextual bandits.
 
-Use the Phase 2 train and validation features, split manifest and processed queries described below. Run the Phase 5 model and routing steps first if the trusted local development and grade-school-math artifacts are missing. From the repository root with requirements installed, run
+The simulator exposes only the selected candidate's observed quality and cost after each decision.
 
-~~~sh
-python -m src.modelroute.bandits.prepare
-python -m src.modelroute.bandits.experiment
-python -m src.modelroute.bandits.analysis
-python -m pytest -q tests/test_phase6.py tests/test_phase5.py tests/test_phase4.py tests/test_phase3.py tests/test_features.py -k "not exported_artifacts"
-~~~
+Experiments use actual RouterBench observations rather than fabricated benchmark outcomes.
 
-[Settings](configs/phase6.json) include five paired seeds, exploration parameters and two pairs of per-request caps and mean spending targets, in USD per thousand. Rerun all three modules after input changes. Keep local transforms, context caches, orders and feedback traces in the ignored artifacts/phase6 directory. [Tables and figures](reports/phase6) include paired intervals, observed violations, service, recovery and CPU policy timings. For Colab, mount the project and artifacts and change to the repository root. The notebook reuses completed runs unless REBUILD is enabled. No additional packages or test outcomes are required.
+Adaptive learning improved selected-action cost calibration under sustained distribution shift, but did not establish consistent superiority over simpler static policies at comparable spending.
 
-## Phase 5 · uncertainty and budget reliability
+---
 
-Open [05_uncertainty_aware_routing.ipynb](notebooks/05_uncertainty_aware_routing.ipynb) or run the commands below in order from the project root with the virtual environment activated. See [findings](reports/phase5_findings.md), [settings](configs/phase5.json) and [locked policy](reports/phase5/locked.json).
+## Experimental Evaluation
 
-~~~sh
-python -m pip install -r requirements.txt
-python -m src.modelroute.models.phase5
-python -m src.modelroute.routing.phase5
-python -m src.modelroute.routing.phase5_latency
-python -m src.modelroute.routing.phase5_plots
-python -m pytest -q tests/test_phase5.py tests/test_phase4.py tests/test_phase3.py tests/test_features.py -k "not exported_artifacts"
-~~~
+The final evaluation uses a locked evaluation protocol and a held-out partition containing 7,301 queries.
 
-Use the existing Phase 2 data/processed/queries.parquet, data/features/splits.csv and train and validation feature directories. Full latency measurement also uses the pinned MiniLM tokenizer and weights from data/minilm, downloaded and checked if missing. Phase 5 refits predictors from scratch and uses no frozen test outcomes. In Colab, mount the repository with these files, change to its root and install requirements.txt before imports. Restart the runtime if package versions changed. A CPU runtime suffices. Keep artifacts/phase5 and reports/phase5 when disconnecting.
+### Baseline Comparison
 
-The notebook reads completed runs by default. Set REBUILD to True to retrain and refresh everything after changing data, configuration or code. Under artifacts/phase5 each cohort has a roles.csv query manifest, metadata, model checkpoints, estimators.joblib, aligned predictions and calibration.joblib. Load only trusted local artifacts. The estimate-only cap path in routing/robust.py uses index -1 to indicate abstention. Check this sentinel before indexing model names. The single-text recommend function in routing/phase5_latency.py supports the measured structural policies and an optional fallback with extra embedding and ensemble inputs.
+| Routing Policy | Quality | Cost / 1K Requests | Budget Violations |
+|---|---:|---:|---:|
+| Cheapest Fixed | 0.3042 | $0.0455 | 0.000% |
+| Strongest Fixed | 0.7802 | $3.2974 | 75.894% |
+| Uniform Random | 0.5179 | $0.8217 | 17.874% |
+| **TF-IDF Ridge** | **0.7823** | **$2.7421** | 69.045% |
+| Forest Budget Router | 0.7083 | $0.4351 | 1.438% |
+| Huber Penalty Router | 0.7042 | $0.4090 | 10.204% |
+| **Quantile Q90** | **0.6757** | **$0.2290** | **0.151%** |
+| Risk-adjusted Q90 | 0.6758 | $0.2296 | 0.151% |
+| Fixed-quality Pacing | 0.6718 | $0.2111 | 0.110% |
+| Greedy Adaptive | 0.6588 | $0.2070 | 0.063% |
+| Budget-aware LinUCB | 0.6659 | $0.2169 | 0.085% |
+| Hindsight Oracle | 0.9136 | $0.2523 | 3.424% |
 
-All historical costs use USD per 1,000 requests. The default per-query limit is $0.001. The separate average target is $0.50 per 1,000 arrivals. Uncertainty bounds can fail under shift. The CSV tables separate service, quality conditional on service, and spending across all arrivals.
+Results correspond to the standard evaluation setting.
 
-## Phase 4 · neural routing and ranking
+The hindsight oracle uses recorded outcomes unavailable at runtime and is included only as a research reference.
 
-Run [04_neural_routing.ipynb](notebooks/04_neural_routing.ipynb) from the same project as Phase 3, or use the following commands from the root with the environment activated. Install the updated requirements first. The verified CPU run used Python 3.13 and PyTorch 2.16.0. The notebook reuses local prediction files when present. Set REFIT to True after changes to inputs, architecture or training configuration.
+Maximum-quality routing does not enforce spending constraints.
 
-~~~sh
-python -m pip install -r requirements.txt
-python -m src.modelroute.models.phase4
-python -m src.modelroute.routing.neural_eval
-python -m src.modelroute.routing.phase4_plots
-python -m src.modelroute.routing.phase4_latency
-python -m pytest -q tests/test_phase4.py tests/test_phase3.py tests/test_features.py -k "not exported_artifacts"
-~~~
+### Final Operating Points
 
-For Colab, mount the project, change into its root and open notebook 04. Use the Phase 3 development files listed below plus artifacts/phase3/validation and data/minilm. If missing, create the Phase 3 estimators with the train command below. The chunk encoder downloads verified MiniLM files if absent. Use the same package versions as the saved classical estimators. Keep the frozen test directory out of the runtime. No external LLM calls or GPU are required.
+| Operating Mode | Quality | Cost / 1K Requests |
+|---|---:|---:|
+| Maximum Quality | 0.7823 | $2.7421 |
+| Balanced | 0.6757 | $0.2290 |
+| Budget Saver | 0.6527 | $0.1490 |
 
-[Configuration](configs/phase4.json) controls seeds, loss weight, stopping and holdouts. Phase 4 writes checkpoints with normalization buffers, candidate order and fit settings to artifacts/phase4. Load a trusted checkpoint with modelroute.models.neural.restore when src is on the import path. All trainable neural inputs are query-derived. Validation policy comparisons use the saved Phase 3 cost booster. Pure rankers provide ordered scores only. Use them for maximum or affordability-filtered selection, never as cardinal quality estimates.
+Budget Saver is evaluated under the tighter cumulative spending target.
 
-See [Phase 4 findings](reports/phase4_findings.md), [learning curves](reports/phase4/learning.png) and [cost frontiers](reports/phase4/frontiers.png). The metrics CSVs separate each seed from aggregate predictions. Training tables include fit seconds and serialized bytes. Zero fit time denotes reused Phase 3 estimators. The development test command excludes the original test-dependent checks.
+### Cost-Quality Trade-off
 
-## Phase 3 · supervised routing
+Compared with the strongest fixed-model baseline:
 
-With the existing Phase 2 artifacts, run [03_supervised_routing.ipynb](notebooks/03_supervised_routing.ipynb) or use these commands from the project root in the activated environment. Avoid rerunning the earlier notebooks during supervised development because Phase 1 evaluates the original test baselines.
+- Maximum-quality routing reduced inference expenditure by **16.84%**, with statistically noninferior quality.
+- Balanced routing reduced inference expenditure by **93.05%**, with a lower mean quality score.
+- Balanced routing served every held-out request and exceeded the standard per-query cap on only 11 of 7,301 requests.
 
-~~~sh
-python -m src.modelroute.models.train
-python -m src.modelroute.routing.evaluate
-python -m pytest -q tests/test_phase3.py tests/test_features.py -k "not exported_artifacts"
-~~~
+### Statistical Validation
 
-Use the same project and feature files in Colab. Copy data/processed/queries.parquet, data/features/splits.csv, data/features/tfidf.joblib and the train and validation directories under data/features. Install requirements.txt in a fresh runtime and restart the kernel if required. Match the scikit-learn version used to produce the vectorizer. Neither the test directory nor the raw pickle is needed. The Phase 3 notebook runs without downloading any models.
+The evaluation includes:
 
-[Configuration](configs/phase3.json) controls the seed, regressors, penalty and cap grid, illustrative mean spending limit and held-out development category. Refit after changing settings. The training module saves fitted pipelines, vectorizers, metadata and aligned predictions in artifacts/phase3/validation and artifacts/phase3/ood. The former contains models fitted on training only. Evaluation writes summary tables and selection metadata to reports/phase3. See [findings](reports/phase3_findings.md) for units, trade-offs, CPU timings and limitations.
+- 5,000 grouped bootstrap resamples.
+- Paired confidence intervals.
+- Prespecified noninferiority tests.
+- Holm multiple-comparison correction.
+- Effect-size analysis.
+- Multiple random seeds.
+- Spending-comparability analysis.
+- Sensitivity analysis.
 
-To replay the selected structural policy on new prompts after fitting, run this Python from the project root. Only load trusted local joblib artifacts. No LLM is called.
+| Comparison | Quality Difference | 95% Confidence Interval |
+|---|---:|---|
+| Ridge vs Strongest Fixed | +0.00205 | [-0.00089, 0.00509] |
+| Q90 vs Risk-adjusted Q90 | -0.00003 | [-0.00113, 0.00103] |
+| Tight Pacing vs Cheapest Fixed | +0.34853 | [0.33577, 0.36142] |
 
-~~~python
-from src.modelroute.features.text import extract
-from src.modelroute.routing.inference import recommend
+The Ridge and Q90 comparisons established noninferiority under predefined margins, not superior quality.
 
-features = extract(["Explain the water cycle.", "Calculate 17 times 31."])
-print(recommend({"structural": features}))
-~~~
+---
 
-The verified selection uses structural inputs for both targets. If a changed configuration selects another representation, supply aligned embeddings or TF-IDF transformed with the saved vectorizer as required by the chosen models.
+## Distribution-Shift Analysis
 
-## Phases 1 and 2 · local execution
+The research evaluates routing behavior under stationary workloads, unfamiliar benchmark groups and changing workload compositions.
 
-Use Python 3.11–3.13. From the project root in PowerShell run
+Adaptive recalibration substantially improved selected-action cost-bound coverage during mathematics distribution shift.
 
-~~~powershell
+| Cost Estimation Approach | Selected-action Coverage |
+|---|---:|
+| Static Q90 | 9.27% |
+| Fixed-quality Pacing | 86.78% |
+| Adaptive LinUCB | 86.82% |
+
+Despite these improvements, simultaneous coverage across all eleven candidates fell to 0% during the mathematics shift.
+
+This demonstrates the limitations of applying calibrated prediction bounds to unfamiliar distributions.
+
+Adaptive LinUCB also failed final spending-comparability and statistical acceptance criteria. The simpler validated policies were therefore retained for application routing.
+
+---
+
+## Performance Benchmarks
+
+End-to-end CPU routing latency includes feature extraction, prediction and policy execution.
+
+External LLM generation is excluded.
+
+| Routing Policy | Median | P95 | P99 |
+|---|---:|---:|---:|
+| TF-IDF Ridge | 1.31 ms | 2.05 ms | 2.94 ms |
+| Quantile Q90 | 11.58 ms | 15.91 ms | 16.77 ms |
+| Fixed-quality Pacing | 52.85 ms | 65.58 ms | 70.40 ms |
+| Budget-aware LinUCB | 65.55 ms | 105.14 ms | 116.22 ms |
+
+Additional measurements:
+
+- Loaded model artifact size: 63.8 MiB.
+- Classical artifact loading time: 0.347 seconds.
+- Complete artifact loading time: 0.734 seconds.
+- Median LinUCB feedback update time: 0.0685 ms.
+
+Performance measurements are hardware-dependent.
+
+---
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Machine Learning | Python, Scikit-learn, NumPy, Pandas |
+| Predictive Modeling | Ridge Regression, Random Forest, Gradient Boosting, Quantile Regression |
+| Adaptive Learning | LinUCB, Thompson Sampling, Epsilon-greedy |
+| Statistical Analysis | Bootstrap, Conformal Prediction, Holm Correction |
+| Backend | FastAPI, Pydantic |
+| Database | SQLite, SQLAlchemy |
+| Frontend | React, TypeScript, Vite |
+| Styling | Tailwind CSS |
+| Visualization | Recharts |
+| Infrastructure | Docker, Docker Compose, NGINX |
+| Testing | Pytest, Frontend Component Tests |
+| CI | GitHub Actions |
+| Research | Jupyter Notebooks |
+
+---
+
+## Repository Structure
+
+```text
+Modelroute/
+├── backend/
+│   ├── main.py
+│   ├── inference.py
+│   ├── schemas.py
+│   ├── storage.py
+│   ├── research.py
+│   ├── package.py
+│   ├── requirements.txt
+│   └── Dockerfile
+│
+├── frontend/
+│   ├── src/
+│   ├── package.json
+│   ├── smoke.mjs
+│   ├── nginx.conf
+│   └── Dockerfile
+│
+├── src/
+│   └── modelroute/
+│       ├── models/
+│       ├── routing/
+│       ├── bandits/
+│       └── evaluation/
+│
+├── notebooks/
+├── configs/
+├── reports/
+│   └── final_model_card.md
+├── artifacts/
+├── tests/
+├── docs/
+│   ├── overview.png
+│   ├── research.png
+│   └── mobile.png
+│
+├── .github/
+│   └── workflows/
+├── .env.example
+├── .dockerignore
+├── .gitignore
+├── compose.yaml
+├── requirements.txt
+└── README.md
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- Python environment compatible with the repository dependencies.
+- Docker.
+- Docker Compose.
+- Git.
+- Trained ModelRoute inference artifacts.
+
+No external LLM API key is required.
+
+### Clone the Repository
+
+```bash
+git clone https://github.com/shreyag419/Modelroute.git                     
+cd Modelroute
+```
+
+### Set Up the Python Environment
+
+```bash
 python -m venv .venv
+```
+
+Activate the environment.
+
+Windows PowerShell:
+
+```powershell
 .\.venv\Scripts\Activate.ps1
+```
+
+Linux or macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+Install the dependencies:
+
+```bash
 python -m pip install -r requirements.txt
-python -m notebook
-~~~
+```
 
-On macOS or Linux use `source .venv/bin/activate` after creating the environment. Select the environment's kernel. Run [01_dataset_exploration](notebooks/01_dataset_exploration.ipynb) before [02_query_features](notebooks/02_query_features.ipynb). Skip 01 when both validated Phase 1 Parquet files already exist.
+### Prepare Model Artifacts
 
-For a headless run, use the activated environment from the project root.
+Trained artifacts are excluded from Git because of their size.
 
-~~~sh
-python -m nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=300 notebooks/01_dataset_exploration.ipynb
-python -m src.modelroute.features.pipeline
-python -m pytest -q
-~~~
+A fresh repository clone requires the verified trained inference artifacts or the corresponding artifact reproduction process.
 
-The pipeline command runs the same steps as notebook 02. To execute that notebook headlessly instead, use nbconvert as above with timeout -1 and the second filename. The initial CPU embedding pass may take tens of minutes. Further runs check and reuse cached embeddings. Integration tests need the generated artifacts. Run the full suite after both phases.
+Once the required trained artifacts are available, prepare the serving bundle:
 
-## Google Colab
+```bash
+python -m backend.package
+```
 
-Upload the repository as a ZIP to a Colab runtime or clone your copy. Extract the ZIP, open the notebook through Colab's upload dialog and change into the extracted project root in a setup cell, for example `%cd /content/ModelRoute`. Both notebooks import modules from src. Uploading the notebook alone is insufficient.
+The serving pipeline verifies the original model artifact hashes before deserialization.
 
-Use Colab's scientific stack. For a CPU runtime install the encoder dependencies before importing them.
+Do not load model artifacts from untrusted sources.
 
-~~~python
-%pip install -q onnxruntime==1.26.0 tokenizers==0.23.1
-~~~
+### Start the Application
 
-For a CUDA runtime use a fresh session with `onnxruntime-gpu` in place of `onnxruntime`, install tokenizers and set `config["device"] = "cuda"` before calling embed in notebook 02. If required by the runtime, import torch first to load CUDA libraries. The pipeline checks for CUDAExecutionProvider. GPU uses the full-precision ONNX export and needs more memory. Lower batch_size if necessary. CPU and CUDA caches are separate by configuration and overwrite the same output names on a device change.
+```bash
+docker compose up --build -d --wait
+```
 
-Keep both notebooks in the same runtime or transfer data/processed between runtimes. Save data/features and reports before disconnecting. No API keys or external inference services are needed.
+Access the application:
 
-## Layout and reproducibility
+| Service | URL |
+|---|---|
+| Web Application | http://127.0.0.1:8080 |
 
-- [src/modelroute/data.py](src/modelroute/data.py) downloads and verifies the [official RouterBench zero-shot snapshot](https://huggingface.co/datasets/withmartian/routerbench/tree/784021482c3f320c6619ed4b3bb3b41a21424fcb), audits its schema and constructs aligned tables. The [authors' code](https://github.com/withmartian/routerbench) and [paper](https://arxiv.org/html/2403.12031v1) describe historical costs. The first run downloads about 100 MB. Pickle can execute code. Only use the trusted, pinned artifact. The SHA-256 check also runs on a local data/raw/routerbench_0shot.pkl.
-- [src/modelroute/baselines.py](src/modelroute/baselines.py) selects fixed policies using Phase 1 training means and evaluates held-out baselines. reports/models.csv and categories.csv cover all queries. baselines.csv and frontier.csv cover the frozen test set. Costs in CSVs are per query.
-- data/processed/queries.parquet holds ordered parts, joined text, ID, category and original split. evaluations.parquet stores all query-model pairs. Phase 2 reads only ID, text and split from queries. No ID or split enters any feature.
-- [configs/phase2.json](configs/phase2.json) controls the seed, validation fraction, device and batch size. [src/modelroute/features](src/modelroute/features) contains split, audit, extraction, caching and analysis functions. The [MiniLM revision](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/tree/1110a243fdf4706b3f48f1d95db1a4f5529b4d41) is fixed in embeddings.py. Downloads are checksum verified.
-- data/features/splits.csv records assignment. tfidf.joblib is the fitted training vectorizer. Only load trusted local joblib files. Each split directory contains ids.npy in matrix row order, structural.parquet, sparse tfidf.npz, embeddings.npy, lengths.npy, embedding.json, quality.parquet and cost.parquet. Both target tables have query IDs as index and 11 alphabetically ordered model columns. Never concatenate targets with input features.
-- reports/phase2_*.csv and phase2_pca.png are regenerated by the pipeline. Markdown reports describe the verified run. Raw data, model downloads and feature matrices are Git-ignored.
 
-## Feature contract
+### Stop the Application
 
-Use the exact Phase 1 text, joining ordered prompt parts with two newlines without rewriting case or whitespace. Empty prompts fail validation. Structural features and TF-IDF consume full text. Structural words are Unicode word-character runs. Sentence boundaries are punctuation heuristics. English keyword counts and symbols are indicators, not calibrated measures of difficulty. TF-IDF uses lowercase word unigrams and bigrams, minimum document frequency 3, up to 30,000 features, sublinear term frequency and per-row L2 normalization. The vocabulary and IDF are fitted on training only.
+```bash
+docker compose down
+```
 
-The pretrained WordPiece tokenizer applies its own normalization. Full lengths include CLS and SEP. Length-sorted batches use dynamic padding, attention-masked mean pooling and L2 normalization. Overlength sequences retain CLS, the first 254 content pieces and SEP. No query is dropped. Cache validation covers ordered IDs and exact text, model revision, execution parameters, runtime versions, dimensions and file checksums. The split, category, responses, scores, oracle choices and realized costs never enter the encoder.
+The application database is retained when stopping the containers without removing their persistent volumes.
+
+---
+
+## API Reference
+
+The backend exposes a REST API for model inference, budget management, research results and application analytics.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Application health and readiness |
+| GET | `/api/models` | Available benchmark model metadata |
+| GET | `/api/policies` | Supported routing strategies |
+| POST | `/api/route` | Execute ML-based routing |
+| POST | `/api/compare` | Compare candidate models |
+| GET | `/api/analytics` | Routing analytics |
+| GET | `/api/history` | Request history |
+| POST | `/api/sessions` | Create a budget session |
+| GET | `/api/sessions/{session_id}` | Retrieve session information |
+| POST | `/api/feedback` | Submit feedback |
+| GET | `/api/research/results` | Historical experimental results |
+| GET | `/api/card` | Model card |
+| GET | `/api/versions` | Artifact and policy version information |
+
+Interactive API documentation, request schemas and response definitions are available at:
+
+```text
+http://localhost:8080/docs
+```
+
+---
+
+## Testing and Verification
+
+The application has been evaluated through automated testing, development inference parity checks, browser smoke testing and local container deployment.
+
+| Verification | Result |
+|---|---|
+| Python automated tests | 80 passed |
+| Backend integration tests | 6 passed, included in Python total |
+| Frontend component tests | 3 passed |
+| Development routing parity | 72 comparisons passed |
+| Browser end-to-end smoke test | Passed |
+| Responsive layout verification | Passed |
+| Frontend production build | Passed |
+| Docker backend build | Passed |
+| Docker frontend build | Passed |
+| Docker Compose startup | Passed |
+| Backend health endpoint | Ready |
+
+One integration test was deselected to avoid unnecessary access to consumed held-out evaluation data.
+
+GitHub Actions configuration is included for continuous integration. Remote CI execution has not yet been verified.
+
+---
+
+## Reproducibility and Data Integrity
+
+ModelRoute prioritizes reproducible experimentation and transparent reporting.
+
+Research artifacts include:
+
+- Executed Jupyter notebooks.
+- Experiment configurations.
+- Training and calibration split definitions.
+- Baseline comparisons.
+- Statistical evaluation results.
+- Ablation studies.
+- Artifact integrity hashes.
+- Locked evaluation protocol.
+- Final model card.
+
+Normalized prompt groups are separated across relevant partitions.
+
+Earlier descriptive held-out baseline results and test-target exports were identified during the integrity audit. No evidence was found that learned-router training or policy-selection pipelines used the held-out outcomes.
+
+The audit also identified 89 held-out queries sharing digit-masked patterns with development observations. Exact normalized prompts remained isolated.
+
+The final held-out partition is considered consumed and must not be reused for future model tuning.
+
+See the [Final Model Card](reports/final_model_card.md) for additional details.
+
+---
+
+## Privacy and Security
+
+- Raw user prompts are excluded from persistent request logs.
+- Routing decisions and application metrics are stored separately from historical research results.
+- Budget sessions maintain isolated state.
+- Trained artifacts are integrity-verified before loading.
+- External LLM generation is disabled by default.
+- The core routing engine does not require third-party API credentials.
+
+The current application is intended for local use and research demonstrations.
+
+Public deployment requires additional authentication, TLS, rate limiting and operational security controls.
+
+---
+
+## Limitations
+
+- Predictions are based on historical RouterBench observations and model versions.
+- Historical inference costs may differ from current provider pricing.
+- Recommended historical models may no longer be available through current APIs.
+- Estimated affordability does not guarantee actual provider charges.
+- Predicted quality represents estimated benchmark performance, not guaranteed correctness.
+- Adaptive learning experiments use offline sequential feedback simulation.
+- Conformal prediction coverage can fail under substantial distribution shift.
+- Budget pacing relies on estimated costs until trusted feedback becomes available.
+- External LLM generation is not enabled.
+- Deployment has been verified locally, not on a public cloud platform.
+
+These limitations are explicitly documented to distinguish experimental findings from production guarantees.
+
+---
+
+## Future Work
+
+- Evaluation on fresh and contemporary LLM workloads.
+- Updated candidate models and provider pricing.
+- Optional live LLM provider integration.
+- Real-world delayed-feedback evaluation.
+- Improved uncertainty estimation under distribution shift.
+- Enforceable provider-side spending controls.
+- Secure public deployment.
+
+---
+
+## Research Reference
+
+ModelRoute uses the RouterBench benchmark for model routing research and evaluation.
+
+> RouterBench: A Benchmark for Multi-LLM Routing System.
+
+- [RouterBench Repository](https://github.com/withmartian/routerbench)
+- [RouterBench Research Paper](https://arxiv.org/abs/2403.12031)
+
+---
+
+## Author
+
+**Shreya Goel**
+
+B.Tech — Computer Science and Engineering  
+Jaypee Institute of Information Technology
+
+Interested in Machine Learning, Artificial Intelligence and ML Systems Engineering.
+

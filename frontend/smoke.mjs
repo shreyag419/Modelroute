@@ -27,6 +27,28 @@ try {
   await page.getByText(/Preview · not logged/).waitFor();
   assert.equal(await page.locator("tbody tr").count(), 11);
   await shot("playground");
+  await page.getByRole("button", { name: "Dark mode" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Light mode" }).waitFor();
+  await page.getByText(/Preview · not logged/).waitFor();
+  await shot("dark");
+  await page.getByRole("button", { name: "Light mode" }).click();
+  const sort = page.getByLabel("Sort candidates");
+  for (const [column, order] of [
+    [3, "expected"],
+    [2, "quality"],
+  ]) {
+    await sort.selectOption(order);
+    const values = (
+      await page.locator("tbody td:nth-child(" + column + ")").allTextContents()
+    ).map((v) => Number(v.replace(/[$%]/g, "")));
+    assert.ok(values.every(Number.isFinite));
+    assert.deepEqual(
+      values,
+      [...values].sort((a, b) => (order === "expected" ? a - b : b - a)),
+    );
+  }
+  await sort.selectOption("score");
   await click("Route prompt");
   await page.getByText("Logged decision").waitFor();
   console.log(
@@ -65,6 +87,14 @@ try {
   await page.getByText(/Preview · not logged/).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("mobile");
+  assert.ok(
+    await page.locator(".candidates").evaluate(
+      (table) => table.scrollWidth <= table.parentElement.clientWidth,
+    ),
+  );
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("link", { name: "Overview" }).click();
+  await page.getByText("Recent decisions", { exact: false }).waitFor();
   assert.equal(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

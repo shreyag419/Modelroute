@@ -1,3 +1,5 @@
+import { ModelMark } from "./components";
+import { Gauge, Clock3, Receipt, Wallet, ArrowRightLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Download,
@@ -208,9 +210,20 @@ export function Overview({
           "Observed spend": money(s.observed, 6),
           "Mean latency": s.count ? s.latency.toFixed(1) + " ms" : "—",
           Abstentions: s.count ? pct(s.abstention) : "—",
-        }).map(([k, v]) => (
+        }).map(([k, v], i) => (
           <div key={k}>
-            <p>{k}</p>
+            <p>
+              {
+                [
+                  <ArrowRightLeft />,
+                  <Wallet />,
+                  <Receipt />,
+                  <Clock3 />,
+                  <Gauge />,
+                ][i]
+              }{" "}
+              {k}
+            </p>
             <h3>{v}</h3>
           </div>
         ))}
@@ -295,7 +308,10 @@ export function Explorer({
                 const x = last?.candidates.find((a) => a.model === m.model);
                 return (
                   <tr key={m.model}>
-                    <td>{m.model}</td>
+                    <td>
+                      <ModelMark model={m.model} />
+                      {m.model}
+                    </td>
                     <td>{pct(m.quality)}</td>
                     <td>{money(m.cost)}</td>
                     <td>{x ? pct(x.quality) : "—"}</td>

@@ -12,7 +12,11 @@ import {
 import {
   Check,
   Clock3,
-  Box,
+  Waypoints,
+  Copy,
+  CircleCheck,
+  Ban,
+  ArrowUpDown,
   Scale,
   Coins,
   TrendingUp,
@@ -145,13 +149,62 @@ export function SessionEditor({
     </section>
   );
 }
+function RouteArt() {
+  return (
+    <svg
+      className="route-art"
+      aria-hidden="true"
+      viewBox="0 0 205 88"
+      fill="none"
+    >
+      {Array.from({ length: 21 }, (_, i) => (
+        <path
+          key={i}
+          d={`M0 ${34 + i * 2.5} C65 ${77 - i * 3}, 84 ${-38 + i * 6}, 127 ${32 + i * 2} S190 ${92 - i * 6},230 ${25 + i * 4}`}
+          stroke="currentColor"
+          opacity={0.18 + i * 0.022}
+          strokeWidth=".9"
+        />
+      ))}
+    </svg>
+  );
+}
+
+export function ModelMark({ model }: { model: string }) {
+  const [code, color] = model.includes("gpt")
+    ? ["G", "#00866f"]
+    : model.includes("claude")
+      ? ["C", "#c06539"]
+      : model.includes("llama")
+        ? ["L", "#467ad5"]
+        : model.includes("mistral")
+          ? ["M", "#c88719"]
+          : [model[0], "#7458c8"];
+  return (
+    <span className="mark" style={{ background: color }} aria-hidden="true">
+      {code}
+    </span>
+  );
+}
+
 export function Recommendation({ d }: { d: Decision }) {
   const c = d.selected;
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    if (!c) return;
+    try {
+      await navigator.clipboard.writeText(c.model);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      window.prompt("Copy model ID", c.model);
+    }
+  }
   return (
-    <section className="recommend">
+    <section className="recommend" aria-live="polite">
       <div className="between">
         <h2>
-          <Box /> Recommendation
+          <Waypoints /> Recommendation
         </h2>
         <span className="muted flex items-center gap-1">
           <Clock3 />
@@ -159,19 +212,29 @@ export function Recommendation({ d }: { d: Decision }) {
         </span>
       </div>
       <div className="hero">
-        <div className="flex gap-3 items-center">
-          <div className="symbol">
-            <Box />
-          </div>
-          <div>
-            <small>{c ? "SELECTED MODEL" : "ABSTENTION"}</small>
+        <div className="hero-top">
+          <RouteArt />
+          <small>
+            {c ? <CircleCheck /> : <Ban />}
+            {c ? "SELECTED MODEL" : "ABSTENTION"}
+          </small>
+          <div className="model-name">
             <h3>{c ? short(c.model) : d.reason}</h3>
+            {c && (
+              <button
+                onClick={copy}
+                title="Copy model ID"
+                aria-label={copied ? "Copied" : "Copy model ID"}
+              >
+                {copied ? <Check /> : <Copy />}
+              </button>
+            )}
           </div>
         </div>
         {c && (
-          <div className="grid grid-cols-3 gap-2 mt-5">
+          <div className="metrics">
             {[
-              ["Quality", pct(c.quality)],
+              ["Predicted quality", pct(c.quality)],
               ["Expected / 1K", money(c.expected)],
               ["Q90 / 1K", money(c.q90)],
             ].map(([k, v]) => (
@@ -215,14 +278,19 @@ export function Tradeoff({
       <h2>
         <TrendingUp /> Cost vs. quality
       </h2>
-      <p>Expected USD / 1K · predicted quality</p>
+      <p>Expected USD / 1K · square root scale</p>
       <ResponsiveContainer width="100%" height={265}>
         <ScatterChart margin={{ left: -10, right: 18, top: 20, bottom: 4 }}>
           <CartesianGrid strokeDasharray="3 4" stroke="#e1e6ef" />
           <XAxis
             dataKey="expected"
             type="number"
-            tickFormatter={(n) => "$" + (+n).toFixed(2)}
+            scale="sqrt"
+            ticks={[0, 0.25, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100].filter(
+              (n) => n <= Math.max(...rows.map((x) => x.expected)),
+            )}
+            domain={[0, "dataMax"]}
+            tickFormatter={(n) => "$" + n}
           />
           <YAxis
             dataKey="quality"
@@ -267,10 +335,14 @@ export function Tradeoff({
   );
 }
 export function Predictions({ d }: { d: Decision }) {
-  const rows = [...d.candidates].sort(
-    (a, b) =>
-      Number(b.model === d.selected?.model) -
-        Number(a.model === d.selected?.model) || b.score - a.score,
+  const [order, sort] = useState<"score" | "expected" | "quality">("score");
+  const rows = [...d.candidates].sort((a, b) =>
+    order === "expected"
+      ? a.expected - b.expected
+      : order === "quality"
+        ? b.quality - a.quality
+        : Number(b.model === d.selected?.model) -
+            Number(a.model === d.selected?.model) || b.score - a.score,
   );
   return (
     <div className="split">
@@ -278,9 +350,23 @@ export function Predictions({ d }: { d: Decision }) {
         <h2>
           <Scale /> Candidate comparison <em>{rows.length}</em>
         </h2>
-        <p>Historical USD per 1,000 requests</p>
+        <div className="between">
+          <p>Historical USD per 1,000 requests</p>
+          <label className="sort">
+            <ArrowUpDown />
+            <select
+              aria-label="Sort candidates"
+              value={order}
+              onChange={(e) => sort(e.target.value as typeof order)}
+            >
+              <option value="score">Route order</option>
+              <option value="quality">Top quality</option>
+              <option value="expected">Lowest cost</option>
+            </select>
+          </label>
+        </div>
         <div className="scroll">
-          <table>
+          <table className="candidates">
             <thead>
               <tr>
                 <th>Model</th>
@@ -298,15 +384,29 @@ export function Predictions({ d }: { d: Decision }) {
                   className={a.model === d.selected?.model ? "winner" : ""}
                 >
                   <td title={a.model}>
+                    <ModelMark model={a.model} />
                     {short(a.model)}{" "}
                     {a.model === d.selected?.model && <Check />}
                   </td>
-                  <td>{pct(a.quality)}</td>
-                  <td>{money(a.expected)}</td>
-                  <td>{money(a.q90)}</td>
-                  {d.policy === "saver" && <td>{money(a.bound)}</td>}
+                  <td data-label="Quality">
+                    <span className="bar">
+                      <i style={{ width: pct(a.quality) }} />
+                    </span>
+                    {pct(a.quality)}
+                  </td>
+                  <td data-label="Expected">{money(a.expected)}</td>
+                  <td data-label="Q90">{money(a.q90)}</td>
+                  {d.policy === "saver" && (
+                    <td data-label="Adjusted">{money(a.bound)}</td>
+                  )}
                   <td>
-                    {a.feasible == null ? "—" : a.feasible ? "Fits" : "Over"}
+                    <span
+                      className={
+                        a.feasible == null ? "" : a.feasible ? "pass" : "over"
+                      }
+                    >
+                      {a.feasible == null ? "—" : a.feasible ? "Fits" : "Over"}
+                    </span>
                   </td>
                 </tr>
               ))}

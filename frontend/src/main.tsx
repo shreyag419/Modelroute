@@ -1,13 +1,21 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Activity,
+  Moon,
+  Sun,
+  Code2,
+  Sigma,
+  PenLine,
+  PanelLeft,
+  ArrowUpRight,
+  Eye,
+  ShieldCheck,
   ArrowRight,
   BookOpen,
   Boxes,
   ChevronRight,
   FlaskConical,
-  GitFork,
+  Workflow,
   History as HistoryIcon,
   LayoutDashboard,
   Menu,
@@ -16,7 +24,7 @@ import {
   Waypoints,
   X,
   RefreshCw,
-  Server,
+  Cpu,
   Plus,
 } from "lucide-react";
 import {
@@ -36,6 +44,8 @@ import {
   SessionEditor,
 } from "./components";
 import { Overview, Lab, Explorer, Settings, History } from "./pages";
+import "@fontsource-variable/geist/index.css";
+import "@fontsource-variable/geist-mono/index.css";
 import "./style.css";
 
 const nav = [
@@ -47,7 +57,7 @@ const nav = [
   [
     "Playground",
     SquareTerminal,
-    "Compare 11 language models and find the best route for your prompt.",
+    "Compare quality and cost across 11 models before routing your prompt.",
   ],
   [
     "Model Explorer",
@@ -139,7 +149,7 @@ function Playground({
         <section>
           <div className="between">
             <h2>
-              <SquareTerminal /> Prompt
+              <SquareTerminal /> Input prompt
             </h2>
             <button
               className="textbtn"
@@ -169,12 +179,20 @@ function Playground({
                 {samples.map(([k, v]) => (
                   <button
                     key={k}
+                    aria-pressed={prompt === v}
                     disabled={busy}
                     onClick={() => {
                       P(v);
                       D(undefined);
                     }}
                   >
+                    {k === "Code" ? (
+                      <Code2 />
+                    ) : k === "Math" ? (
+                      <Sigma />
+                    ) : (
+                      <PenLine />
+                    )}
                     {k}
                   </button>
                 ))}
@@ -236,7 +254,7 @@ function Playground({
           )}
           <div className="flex gap-3 mt-5">
             <button disabled={!allowed || busy} onClick={() => submit(true)}>
-              Preview
+              <Eye /> Preview
             </button>
             <button
               className="primary grow"
@@ -247,7 +265,7 @@ function Playground({
             </button>
           </div>
           <p className="fine">
-            Preview skips logging. Routing saves the decision, never the prompt.
+            <ShieldCheck /> Your prompt stays local and is never stored.
           </p>
           {error && <p role="alert">{error}</p>}
         </section>
@@ -293,6 +311,11 @@ function Playground({
 }
 
 function App() {
+  const [dark, setDark] = useState(localStorage.theme === "dark");
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    localStorage.theme = dark ? "dark" : "light";
+  }, [dark]);
   const initial = nav.findIndex(
     (x) => x[0] === decodeURIComponent(location.hash.slice(1)),
   );
@@ -365,15 +388,31 @@ function App() {
       <aside className={menu ? "open" : ""}>
         <a className="brand" href="#Playground">
           <span>
-            <GitFork />
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path
+                d="M4 16H10C16 16 16 6 22 6H28M10 16C16 16 16 26 22 26H28M18 16H28"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+              {[
+                [4, 16],
+                [27, 6],
+                [27, 16],
+                [27, 26],
+              ].map(([x, y]) => (
+                <circle key={y + x} cx={x} cy={y} r="3.5" fill="currentColor" />
+              ))}
+            </svg>
           </span>
           ModelRoute
         </a>
-        <small>WORKSPACE</small>
+        <small>Workspace</small>
         {nav.map(([name, Icon], i) => (
           <a
             key={name}
             href={"#" + name}
+            aria-current={page === i ? "page" : undefined}
             className={page === i ? "active" : ""}
             onClick={() => toggle(false)}
           >
@@ -383,10 +422,10 @@ function App() {
         ))}
         <div className="foot">
           <a href="/docs" target="_blank">
-            <BookOpen /> API documentation
+            <BookOpen /> API docs <ArrowUpRight className="ml-auto" />
           </a>
           <div className="engine">
-            <Server />
+            <Cpu />
             <div>
               <b>Local inference</b>
               <p>Phase 7 · RouterBench</p>
@@ -410,22 +449,46 @@ function App() {
           >
             {menu ? <X /> : <Menu />}
           </button>
-          <span>Workspace</span>
+          <span className="crumb">
+            <PanelLeft /> Workspace
+          </span>
           <ChevronRight />
           <b>{nav[page][0]}</b>
           <div className="ml-auto flex gap-4 items-center">
             <span className={status === "ready" ? "ready" : "muted"}>
-              <Activity />
+              <i />
               {status === "ready" ? "API online" : status}
             </span>
+            <button
+              aria-label={dark ? "Light mode" : "Dark mode"}
+              title="Switch theme"
+              onClick={() => setDark(!dark)}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
             <button aria-label="Refresh" onClick={refresh}>
               <RefreshCw />
             </button>
           </div>
         </header>
         <article>
-          <h1>{page === 1 ? "Routing Playground" : nav[page][0]}</h1>
-          <p className="subtitle">{nav[page][2]}</p>
+          <div className="pagehead">
+            <div>
+              <h1>{page === 1 ? "Routing Playground" : nav[page][0]}</h1>
+              <p className="subtitle">{nav[page][2]}</p>
+            </div>
+            {page === 1 ? (
+              <a href="#Request History">
+                <HistoryIcon /> View history
+              </a>
+            ) : (
+              page !== 5 && (
+                <a href="#Playground">
+                  <Workflow /> Open playground
+                </a>
+              )
+            )}
+          </div>
           {error && (
             <p role="alert">
               {error} <button onClick={refresh}>Retry</button>
