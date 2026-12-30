@@ -1,0 +1,4 @@
+{
+  "maximum": "rank/max_quality",
+  "budget": "huber/penalty_0.1"
+}

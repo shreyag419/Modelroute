@@ -1,10 +1,29 @@
 # ModelRoute
 
-An offline study of cost-aware LLM selection with RouterBench. Phase 1 establishes baseline performance. Phase 2 prepares query representations and paired targets for supervised experiments. Phase 3 fits and evaluates supervised routers using development data only.
+An offline study of cost-aware LLM selection with RouterBench. Phase 1 establishes baseline performance. Phase 2 prepares query representations and paired targets for supervised experiments. Phase 3 fits and evaluates supervised routers using development data only. Phase 4 compares these policies with multi-output neural regression and tie-aware ranking.
 
-[Phase 1 findings](reports/feasibility.md) · [Phase 2 findings](reports/phase2_findings.md) · [Phase 3 findings](reports/phase3_findings.md)
+[Phase 1 findings](reports/feasibility.md) · [Phase 2 findings](reports/phase2_findings.md) · [Phase 3 findings](reports/phase3_findings.md) · [Phase 4 findings](reports/phase4_findings.md)
 
 ![Held-out baseline trade-offs](reports/tradeoff.png)
+
+## Phase 4 · neural routing and ranking
+
+Run [04_neural_routing.ipynb](notebooks/04_neural_routing.ipynb) from the same project as Phase 3, or use the following commands from the root with the environment activated. Install the updated requirements first. The verified CPU run used Python 3.13 and PyTorch 2.16.0. The notebook reuses local prediction files when present. Set REFIT to True after changes to inputs, architecture or training configuration.
+
+~~~sh
+python -m pip install -r requirements.txt
+python -m src.modelroute.models.phase4
+python -m src.modelroute.routing.neural_eval
+python -m src.modelroute.routing.phase4_plots
+python -m src.modelroute.routing.phase4_latency
+python -m pytest -q tests/test_phase4.py tests/test_phase3.py tests/test_features.py -k "not exported_artifacts"
+~~~
+
+For Colab, mount the project, change into its root and open notebook 04. Use the Phase 3 development files listed below plus artifacts/phase3/validation and data/minilm. If missing, create the Phase 3 estimators with the train command below. The chunk encoder downloads verified MiniLM files if absent. Use the same package versions as the saved classical estimators. Keep the frozen test directory out of the runtime. No external LLM calls or GPU are required.
+
+[Configuration](configs/phase4.json) controls seeds, loss weight, stopping and holdouts. Phase 4 writes checkpoints with normalization buffers, candidate order and fit settings to artifacts/phase4. Load a trusted checkpoint with modelroute.models.neural.restore when src is on the import path. All trainable neural inputs are query-derived. Validation policy comparisons use the saved Phase 3 cost booster. Pure rankers provide ordered scores only. Use them for maximum or affordability-filtered selection, never as cardinal quality estimates.
+
+See [Phase 4 findings](reports/phase4_findings.md), [learning curves](reports/phase4/learning.png) and [cost frontiers](reports/phase4/frontiers.png). The metrics CSVs separate each seed from aggregate predictions. Training tables include fit seconds and serialized bytes. Zero fit time denotes reused Phase 3 estimators. The development test command excludes the original test-dependent checks.
 
 ## Phase 3 · supervised routing
 

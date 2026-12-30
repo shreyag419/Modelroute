@@ -1,0 +1,14 @@
+comparison,delta,low,high
+rank/max_quality minus tfidf/max_quality quality,0.0,0.0,0.0
+rank/max_quality minus tfidf/max_quality cost,0.0,0.0,0.0
+rank/max_quality minus forest/max_quality quality,0.012423668140661192,0.009998736576121289,0.014846389854687638
+rank/max_quality minus forest/max_quality cost,0.7186429985260055,0.6523470130553807,0.7857404297237093
+huber/penalty_0.1 minus forest/cap_1.0 quality,0.12139397767951147,0.11418193303853442,0.12876526637186778
+huber/penalty_0.1 minus forest/cap_1.0 cost,7.942211581385533,7.866773270162136,8.01578214150347
+joint/max_quality minus combined/max_quality quality,0.0,0.0,0.0
+joint/max_quality minus combined/max_quality cost,0.0,0.0,0.0
+rank/max_quality minus combined/max_quality quality,0.0,0.0,0.0
+rank/max_quality minus combined/max_quality cost,0.0,0.0,0.0
+chunks/max_quality minus semantic/max_quality quality,0.0,0.0,0.0
+chunks/max_quality minus semantic/max_quality cost,0.0,0.0,0.0
+maximum minus strongest quality,0.0,0.0,0.0
