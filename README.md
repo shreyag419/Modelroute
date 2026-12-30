@@ -1,10 +1,29 @@
 # ModelRoute
 
-An offline study of cost-aware LLM selection with RouterBench. Phase 1 establishes baseline performance. Phase 2 prepares query representations and paired targets for supervised experiments. Phase 3 fits and evaluates supervised routers using development data only. Phase 4 compares these policies with multi-output neural regression and tie-aware ranking.
+An offline study of cost-aware LLM selection with RouterBench. Phase 1 establishes baseline performance. Phase 2 prepares query representations and paired targets for supervised experiments. Phase 3 fits and evaluates supervised routers using development data only. Phase 4 compares these policies with multi-output neural regression and tie-aware ranking. Phase 5 measures budget reliability and uncertainty under benchmark shift.
 
-[Phase 1 findings](reports/feasibility.md) · [Phase 2 findings](reports/phase2_findings.md) · [Phase 3 findings](reports/phase3_findings.md) · [Phase 4 findings](reports/phase4_findings.md)
+[Phase 1 findings](reports/feasibility.md) · [Phase 2 findings](reports/phase2_findings.md) · [Phase 3 findings](reports/phase3_findings.md) · [Phase 4 findings](reports/phase4_findings.md) · [Phase 5 findings](reports/phase5_findings.md)
 
 ![Held-out baseline trade-offs](reports/tradeoff.png)
+
+## Phase 5 · uncertainty and budget reliability
+
+Open [05_uncertainty_aware_routing.ipynb](notebooks/05_uncertainty_aware_routing.ipynb) or run the commands below in order from the project root with the virtual environment activated. See [findings](reports/phase5_findings.md), [settings](configs/phase5.json) and [locked policy](reports/phase5/locked.json).
+
+~~~sh
+python -m pip install -r requirements.txt
+python -m src.modelroute.models.phase5
+python -m src.modelroute.routing.phase5
+python -m src.modelroute.routing.phase5_latency
+python -m src.modelroute.routing.phase5_plots
+python -m pytest -q tests/test_phase5.py tests/test_phase4.py tests/test_phase3.py tests/test_features.py -k "not exported_artifacts"
+~~~
+
+Use the existing Phase 2 data/processed/queries.parquet, data/features/splits.csv and train and validation feature directories. Full latency measurement also uses the pinned MiniLM tokenizer and weights from data/minilm, downloaded and checked if missing. Phase 5 refits predictors from scratch and uses no frozen test outcomes. In Colab, mount the repository with these files, change to its root and install requirements.txt before imports. Restart the runtime if package versions changed. A CPU runtime suffices. Keep artifacts/phase5 and reports/phase5 when disconnecting.
+
+The notebook reads completed runs by default. Set REBUILD to True to retrain and refresh everything after changing data, configuration or code. Under artifacts/phase5 each cohort has a roles.csv query manifest, metadata, model checkpoints, estimators.joblib, aligned predictions and calibration.joblib. Load only trusted local artifacts. The estimate-only cap path in routing/robust.py uses index -1 to indicate abstention. Check this sentinel before indexing model names. The single-text recommend function in routing/phase5_latency.py supports the measured structural policies and an optional fallback with extra embedding and ensemble inputs.
+
+All historical costs use USD per 1,000 requests. The default per-query limit is $0.001. The separate average target is $0.50 per 1,000 arrivals. Uncertainty bounds can fail under shift. The CSV tables separate service, quality conditional on service, and spending across all arrivals.
 
 ## Phase 4 · neural routing and ranking
 

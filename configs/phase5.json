@@ -1,0 +1,9 @@
+{
+  "seed": 57, "calibration_fraction": 0.24, "selection_fraction": 0.4,
+  "levels": [0.8, 0.9, 0.95], "quantile": 0.9, "flag_quantile": 0.95,
+  "cap": 1.0, "mean_target": 0.5, "min_service": 0.95,
+  "max_violation": 0.01, "cost_floor": 0.05, "risk_weight": 0.25,
+  "coverage_grid": [0.5, 0.7, 0.8, 0.9, 0.95, 0.99, 1.0],
+  "epochs": {"mse": 4, "rank": 3, "huber": 5, "cost": 15},
+  "bootstrap": 1000
+}
