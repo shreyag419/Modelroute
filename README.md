@@ -6,6 +6,21 @@ An offline study of cost-aware LLM selection with RouterBench. Phase 1 establish
 
 ![Held-out baseline trade-offs](reports/tradeoff.png)
 
+## Phase 6 · adaptive contextual bandits
+
+Read the [Phase 6 findings](reports/phase6_findings.md) or open the [executed notebook](notebooks/06_adaptive_contextual_bandits.ipynb). The [simulator and policies](src/modelroute/bandits) replay historical RouterBench feedback for one chosen model per arrival. In 1,150 development runs, adaptation improved reward on math at the standard budget but lost to fixed supervised routing on stationary traffic. Predicted affordability cannot guarantee the final bill.
+
+Use the Phase 2 train and validation features, split manifest and processed queries described below. Run the Phase 5 model and routing steps first if the trusted local development and grade-school-math artifacts are missing. From the repository root with requirements installed, run
+
+~~~sh
+python -m src.modelroute.bandits.prepare
+python -m src.modelroute.bandits.experiment
+python -m src.modelroute.bandits.analysis
+python -m pytest -q tests/test_phase6.py tests/test_phase5.py tests/test_phase4.py tests/test_phase3.py tests/test_features.py -k "not exported_artifacts"
+~~~
+
+[Settings](configs/phase6.json) include five paired seeds, exploration parameters and two pairs of per-request caps and mean spending targets, in USD per thousand. Rerun all three modules after input changes. Keep local transforms, context caches, orders and feedback traces in the ignored artifacts/phase6 directory. [Tables and figures](reports/phase6) include paired intervals, observed violations, service, recovery and CPU policy timings. For Colab, mount the project and artifacts and change to the repository root. The notebook reuses completed runs unless REBUILD is enabled. No additional packages or test outcomes are required.
+
 ## Phase 5 · uncertainty and budget reliability
 
 Open [05_uncertainty_aware_routing.ipynb](notebooks/05_uncertainty_aware_routing.ipynb) or run the commands below in order from the project root with the virtual environment activated. See [findings](reports/phase5_findings.md), [settings](configs/phase5.json) and [locked policy](reports/phase5/locked.json).
