@@ -1,6 +1,6 @@
-# Phase 9 operator guide
+# ModelRoute operator guide
 
-Run commands at the repository root with Docker Compose v2 or newer and Linux containers. These profiles serve the locked recommendations and published aggregate reports. They never call model providers. No training data, GPU, provider keys or research reruns are required.
+Run commands at the repository root with Docker Compose v2 or newer and Linux containers. These profiles serve the locked recommendations and published aggregate reports. The base profiles make no external model calls. No training data, GPU, provider keys or research reruns are required.
 
 | Mode | Entry | Data and access |
 |---|---|---|
@@ -70,3 +70,30 @@ Expect ready with mode demo and a 403 for history. Confirm the HTTP redirect, co
 - Raw prompts are processed on the server. Avoid sensitive inputs, tracing payloads, query strings with secrets and external request-body logging. Private SQLite stores decisions, costs and session state. It runs cleanup at startup and daily. Default retention is 30 days. An active budget window keeps its full history until inactivity. Legacy sessions get a grace period at first maintenance. Expired decisions and linked feedback are deleted together. For a dry run append `exec api python -m backend.retention --days 30` to the private Compose command in place of `up ...`. Add `--apply` only after reviewing counts and backups. Local retention is disabled by default.
 - Back up private data with writes paused. Stop the private stack using `stop`, archive the records volume with restricted access and verify a restore in isolation. Apply a separate backup expiry policy. For rollback restore the previous configuration, pinned images and matching trusted ZIP, restore the database snapshot if required, then restart and verify readiness. Preserve volumes during rollback. Use one API process and one replica per SQLite database.
 - CI validates both profiles and builds images. On pushes to main the private GitHub Actions secret MODELROUTE_BUNDLE_URL enables the trusted release and Chrome smoke checks. A skipped artifact step does not certify a release. No job publishes images or changes a host.
+
+## Optional free generation
+
+The generation overlay enables outbound networking and mounts a key only in the API container. Use it with loopback local mode or a protected, single-operator private setup. The demo always denies generation. Never mount the key on public demo deployments. Use a dedicated key with no paid credits or paid fallback configuration. No key belongs in JavaScript, Docker build arguments, logs, Git, or a URL.
+
+1. Obtain an [OpenRouter key](https://openrouter.ai/keys). Save it in secrets/openrouter_key as plain UTF-8 without a BOM. On Linux protect the parent directory and allow the container user to read the mounted file, as with the operator password. OPENROUTER_KEY_PATH overrides the host path. Direct Python runs accept OPENROUTER_API_KEY_FILE or OPENROUTER_API_KEY in the backend environment.
+2. Follow the private setup above. Reuse the same project name and any existing --env-file settings. For local staging with private authentication run the following from the root.
+
+```bash
+docker compose -p modelroute-private -f compose.production.yaml -f compose.private.yaml -f compose.generation.yaml up --build -d --wait
+```
+
+3. After sign-in confirm GET /api/generation returns enabled. This checks configuration only. Verify a real answer using a non-sensitive prompt before opening access. If authorization fails, rotate the key and recreate the API container. Remove the overlay and force-recreate to disable. Revoke exposed keys immediately.
+
+POST /api/generate requires X-Workspace and the standard prompt and policy fields plus boolean consent set to true. It returns newline-delimited JSON. The first event is a route preview. Expect delta events followed by done or a terminal error. Check the final event even on HTTP 200. A missing usage field means unknown. Generation latency measures the upstream stream through completion. Errors and partial answers never produce synthetic usage data. See the [streaming protocol](https://learn.openrouter.ai/courses/first-request/stream-it).
+
+Only the prompt is sent to [openrouter/free](https://openrouter.ai/docs/guides/routing/routers/free-router). The client cannot select a paid model, provider, destination or fallback. The server requests up to 1,024 output tokens with a 90-second deadline. One active generation, five attempts per rolling minute and 40 per rolling day are allowed per process. Restarting resets these counters. Upstream limits can be lower. Stop cancels the client stream and the upstream request on disconnect, but a provider can still count the attempt. Review provider privacy practices and disable body capture on monitoring tools.
+
+### Isolated Chrome test without a provider key
+
+With the verified local bundle, Chrome, Node and frontend dependencies installed, run these commands in a POSIX shell. The test-only overlay mounts a simulated HTTP transport outside the production image. Never use it for real requests.
+
+```bash
+WEB_PORT=18082 docker compose -p stream-test -f compose.yaml -f tests/compose.stream.yaml up --build -d --wait
+node frontend/answer-smoke.mjs
+docker compose -p stream-test -f compose.yaml -f tests/compose.stream.yaml down
+```

@@ -60,7 +60,7 @@ export let deployment = "local";
 export function configure(mode: string) {
   deployment = mode;
 }
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+export function request(path: string, body?: unknown, signal?: AbortSignal) {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
@@ -72,11 +72,15 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     }
     headers["X-Workspace"] = id;
   }
-  const res = await fetch(path, {
+  return fetch(path, {
+    signal,
     headers,
     method: body ? "POST" : "GET",
     body: body ? JSON.stringify(body) : undefined,
   });
+}
+export async function api<T>(path: string, body?: unknown): Promise<T> {
+  const res = await request(path, body);
   const obj = await res.json().catch(() => null);
   if (!res.ok || !obj)
     throw new Error(obj?.detail || "API unavailable. Please retry shortly.");

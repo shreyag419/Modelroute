@@ -1,0 +1,8 @@
+# Test overlay only. Use a separate project and the local base profile.
+services:
+  api:
+    volumes:
+      - ./tests/stream_fixture.py:/app/stream_fixture.py:ro
+    environment:
+      OPENROUTER_API_KEY: fixture-only
+    command: ["uvicorn","stream_fixture:app","--host","0.0.0.0","--port","8000","--no-access-log"]

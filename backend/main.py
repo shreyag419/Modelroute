@@ -1,4 +1,4 @@
-"""Local, public demo and operator recommendation API. No provider calls."""
+"""Local, public demo and operator recommendation API. Optional free generation."""
 
 import asyncio
 import hashlib
@@ -21,6 +21,7 @@ from starlette.exceptions import HTTPException as StarletteError
 
 from . import research
 from . import storage as db
+from .generation import register
 from .inference import VERSION, Router
 from .operations import Access
 from .package import BUNDLE, DIGESTS, ROOT
@@ -100,10 +101,10 @@ def create_app(path=None, bundle=BUNDLE, mode=None):
 
     api = FastAPI(
         title="ModelRoute",
-        version="9.0",
+        version="10.0",
         openapi_url=None if demo else "/openapi.json",
         lifespan=lifespan,
-        description="Recommendations only. Candidate costs in historical USD per thousand. Ledger totals in USD.",
+        description="Optional free generation on explicit request. Candidate costs in historical USD per thousand. Ledger totals in USD.",
     )
     if mode == "local":
         api.add_middleware(
@@ -307,6 +308,8 @@ def create_app(path=None, bundle=BUNDLE, mode=None):
             )
         )
         return result
+
+    register(api, workspace, recommend)
 
     @api.post("/api/route")
     def route(data: RequestData, owner=Depends(workspace)) -> Result:

@@ -608,8 +608,9 @@ export function Settings({
         <p>
           Prompt logging is off and cannot be enabled here. This browser stores
           a private workspace key and preferences. Clearing it loses access to
-          this history. No prompts go to providers. SQLite stores
-          recommendations, costs and session state.
+          this history. Only explicit answer requests send prompts to OpenRouter
+          and its providers. SQLite stores recommendations, costs and session
+          state.
         </p>
         <p>
           Historical RouterBench estimates cannot guarantee billing. The frozen

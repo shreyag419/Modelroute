@@ -1,3 +1,4 @@
+import { Answer } from "./Answer";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -123,20 +124,25 @@ function Playground({
     !!prompt.trim() &&
     (mode !== "balanced" || (!!cap && +cap >= 0 && +cap <= 100)) &&
     (mode !== "saver" || !!session);
+  const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
+  const [revision, resetAnswer] = useState(0);
+  const payload = {
+    prompt,
+    policy: mode,
+    cap: mode === "balanced" ? +cap : undefined,
+    session_id: mode === "saver" ? sid : undefined,
+  };
   async function submit(preview = demo) {
+    if (busy) return;
     if (!allowed) return;
     E("");
     B(true);
     D(undefined);
+    resetAnswer((v) => v + 1);
     try {
       const response = await api<Decision>(
         preview ? "/api/compare" : "/api/route",
-        {
-          prompt,
-          policy: mode,
-          cap: mode === "balanced" ? +cap : undefined,
-          session_id: mode === "saver" ? sid : undefined,
-        },
+        payload,
       );
       D(response);
       if (demo) remember(response);
@@ -158,16 +164,29 @@ function Playground({
             <h2>
               <SquareTerminal /> Input prompt
             </h2>
-            <button
-              className="textbtn"
-              disabled={busy}
-              onClick={() => {
-                P("");
-                D(undefined);
-              }}
-            >
-              Clear
-            </button>
+            <div className="flex gap-2 items-center">
+              {" "}
+              {!demo && (
+                <button
+                  className="textbtn"
+                  disabled={!allowed || busy}
+                  onClick={() => submit(true)}
+                >
+                  <Eye /> Preview
+                </button>
+              )}
+              <button
+                className="textbtn"
+                disabled={busy}
+                onClick={() => {
+                  P("");
+                  D(undefined);
+                  resetAnswer((v) => v + 1);
+                }}
+              >
+                Clear
+              </button>
+            </div>
           </div>
           <div className="prompt">
             <textarea
@@ -179,6 +198,7 @@ function Playground({
               onChange={(e) => {
                 P(e.target.value);
                 D(undefined);
+                resetAnswer((v) => v + 1);
               }}
             />
             <div className="between">
@@ -191,6 +211,7 @@ function Playground({
                     onClick={() => {
                       P(v);
                       D(undefined);
+                      resetAnswer((v) => v + 1);
                     }}
                   >
                     {k === "Code" ? (
@@ -213,6 +234,7 @@ function Playground({
               onChange={(v) => {
                 M(v);
                 D(undefined);
+                resetAnswer((v) => v + 1);
               }}
             />
             {mode === "balanced" ? (
@@ -228,6 +250,7 @@ function Playground({
                   onChange={(e) => {
                     C(e.target.value);
                     D(undefined);
+                    resetAnswer((v) => v + 1);
                   }}
                 />
               </label>
@@ -240,6 +263,7 @@ function Playground({
                   onChange={(e) => {
                     change(e.target.value);
                     D(undefined);
+                    resetAnswer((v) => v + 1);
                   }}
                 >
                   <option value="">Choose session</option>
@@ -255,30 +279,30 @@ function Playground({
             )}
           </fieldset>
           {mode === "saver" && (
-            <button className="textbtn" onClick={() => U(!editor)}>
+            <button
+              className="textbtn"
+              disabled={busy}
+              onClick={() => U(!editor)}
+            >
               <Plus /> {editor ? "Close session editor" : "New budget session"}
             </button>
           )}
-          <div className="flex gap-3 mt-5">
-            {!demo && (
-              <button disabled={!allowed || busy} onClick={() => submit(true)}>
-                <Eye /> Preview
-              </button>
-            )}
+          <div className="promptActions">
             <button
-              className="primary grow"
+              className={demo ? "primary grow" : "grow"}
               disabled={!allowed || busy}
               onClick={() => submit()}
             >
               {busy ? "Routing…" : demo ? "Compare models" : "Route prompt"}{" "}
-              <ArrowRight />
+              {demo && <ArrowRight />}
             </button>
+            {!demo && <div ref={setActionSlot} className="actionSlot" />}
           </div>
           <p className="fine">
             <ShieldCheck />{" "}
             {demo
               ? "Public demo · No history saved. Use non-sensitive examples."
-              : "ModelRoute processes prompts without saving their text."}
+              : "Generate sends your prompt to OpenRouter and a free provider."}
           </p>
           {error && <p role="alert">{error}</p>}
         </section>
@@ -302,13 +326,28 @@ function Playground({
           </section>
         )}
       </div>
-      {mode === "saver" && editor && (
+      {!demo && (
+        <Answer
+          slot={actionSlot}
+          key={revision}
+          payload={payload}
+          allowed={allowed}
+          busy={busy}
+          setBusy={B}
+          onRoute={(decision) => {
+            D(decision);
+            E("");
+          }}
+        />
+      )}
+      {mode === "saver" && !busy && editor && (
         <SessionEditor
           sessions={sessions}
           change={(id) => {
             change(id);
             U(false);
             D(undefined);
+            resetAnswer((v) => v + 1);
           }}
         />
       )}

@@ -1,0 +1,10 @@
+# Overlay for local or private deployments. Grants outbound access to the API.
+services:
+  api:
+    environment:
+      OPENROUTER_API_KEY_FILE: /run/secrets/openrouter_key
+    secrets: [openrouter_key]
+    networks: [default]
+secrets:
+  openrouter_key:
+    file: ${OPENROUTER_KEY_PATH:-./secrets/openrouter_key}

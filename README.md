@@ -5,9 +5,27 @@
 A machine learning-powered routing platform that intelligently selects large language models based on predicted response quality, inference cost, uncertainty and budget constraints.
 
 
-## Phase 9 deployment
+## Phase 10 · Optional free AI answers
 
-**ModelRoute recommends one of 11 historical candidates or abstains.** It does not generate an LLM response. The research, thresholds and selected policies remain frozen. See the [final model card](reports/final_model_card.md) and [deployment guide](deploy/README.md).
+In the Playground, **Route prompt** records a historical recommendation. **Route & Generate** computes a fresh preview and streams an answer from [OpenRouter's free pool](https://openrouter.ai/docs/guides/routing/routers/free-router) only if the router selects a candidate. The pool selects the execution model independently. The answer panel shows the reported execution model, elapsed generation time and available token counts. Historical scores and cost estimates apply only to the recommendation.
+
+### Enable answers locally on Windows
+
+After [preparing the serving bundle](#prepare-model-artifacts), start Docker Desktop. From the project folder run the following command. On first launch paste a private [OpenRouter key](https://openrouter.ai/keys) at the hidden terminal prompt. The launcher saves it in %LOCALAPPDATA%/ModelRoute/openrouter_key.txt by default, starts the generation overlay and checks that the API loaded the secret.
+
+```powershell
+python enable_answers.py
+```
+
+Use the same command for future launches. To rotate the key run `python enable_answers.py --replace`.
+
+Open [Playground](http://localhost:8080/#Playground), choose Maximum Quality and try “Explain binary search in two sentences.” Click **Route & Generate**. Check the execution model and use **Copy**, **Regenerate** or **Stop**. A zero Balanced cap should cause abstention without sending anything. To return to routing alone run `docker compose up -d --force-recreate --wait`. For repeated launches save OPENROUTER_KEY_PATH in a local .env file or use the default extensionless secrets/openrouter_key filename.
+
+Generating and regenerating send your prompt to OpenRouter and a provider. Use non-sensitive examples. Answers remain in page memory and never update history, budget sessions, feedback or training data. The free pool can be unavailable. There is no paid fallback. See the [operator guide](deploy/README.md#optional-free-generation) for quotas, private deployment and testing.
+
+## Deployment
+
+**ModelRoute recommends one of 11 historical candidates or abstains.** Generation is an opt-in step after a recommendation. The research, thresholds and selected policies remain frozen. See the [final model card](reports/final_model_card.md) and [deployment guide](deploy/README.md).
 
 | Use | Start from the repository root | Prerequisite |
 |---|---|---|
@@ -417,7 +435,7 @@ Adaptive LinUCB also failed final spending-comparability and statistical accepta
 
 End-to-end CPU routing latency includes feature extraction, prediction and policy execution.
 
-External LLM generation is excluded.
+These benchmarks exclude external generation latency.
 
 | Routing Policy | Median | P95 | P99 |
 |---|---:|---:|---:|
@@ -465,6 +483,7 @@ Modelroute/
 │   ├── main.py
 │   ├── inference.py
 │   ├── schemas.py
+│   ├── generation.py
 │   ├── operations.py
 │   ├── retention.py
 │   ├── storage.py
@@ -507,6 +526,7 @@ Modelroute/
 ├── deploy/
 ├── compose.production.yaml
 ├── compose.private.yaml
+├── compose.generation.yaml
 ├── compose.yaml
 ├── requirements.txt
 └── README.md
@@ -524,7 +544,7 @@ Modelroute/
 - Git.
 - Trained ModelRoute inference artifacts.
 
-No external LLM API key is required.
+Routing alone requires no external API key.
 
 ### Clone the Repository
 
@@ -629,10 +649,10 @@ http://localhost:8080/docs
 
 ## Testing and Verification
 
-Phase 9 checks focus on serving and deployment. No held-out evaluation is rerun.
+Phase 9 and 10 checks focus on serving and deployment. No held-out evaluation is rerun.
 
 ```bash
-python -m pytest tests/test_phase8.py tests/test_phase9.py -q -rs
+python -m pytest tests/test_phase8.py tests/test_phase9.py tests/test_phase10.py -q -rs
 npm --prefix frontend ci
 npm --prefix frontend test
 npm --prefix frontend run build
@@ -642,8 +662,8 @@ For browser checks use the [staging instructions](deploy/README.md). Local smoke
 
 | Local verification with frozen artifacts | Result |
 |---|---|
-| Phase 8 and 9 Python tests | 11 passed, including 72 development-only parity comparisons |
-| Frontend component tests | 3 passed |
+| Phase 8–10 Python tests | 19 passed, including 72 development-only parity comparisons |
+| Frontend component tests | 6 passed |
 | Production frontend build | Passed |
 | Chrome on local Docker | Six pages, three policies and mobile workflow passed |
 | Chrome on demo HTTPS | Preview, isolation, navigation and throttling passed |
@@ -706,7 +726,7 @@ Keep the local profile on loopback. The Phase 9 demo supports stateless HTTPS pr
 - Adaptive learning experiments use offline sequential feedback simulation.
 - Conformal prediction coverage can fail under substantial distribution shift.
 - Budget pacing relies on estimated costs until trusted feedback becomes available.
-- External LLM generation is not enabled.
+- The historical model selected by the router may differ from the free execution model.
 - Deployment has been verified locally, not on a public cloud platform.
 
 These limitations are explicitly documented to distinguish experimental findings from production guarantees.
@@ -717,7 +737,7 @@ These limitations are explicitly documented to distinguish experimental findings
 
 - Evaluation on fresh and contemporary LLM workloads.
 - Updated candidate models and provider pricing.
-- Optional live LLM provider integration.
+- Evaluate the available execution models on fresh data.
 - Real-world delayed-feedback evaluation.
 - Improved uncertainty estimation under distribution shift.
 - Enforceable provider-side spending controls.
