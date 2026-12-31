@@ -31,13 +31,13 @@ def secret(name):
 
 
 class Access:
-    def __init__(self, mode):
+    def __init__(self, mode, *, public_generation=None):
         if mode not in {"local", "demo", "private"}:
             raise ValueError("Invalid MODELROUTE_MODE")
         self.mode = mode
-        self.public_generation = (
-            mode == "demo" and os.getenv("PUBLIC_GENERATION") == "1"
-        )
+        if public_generation is None:
+            public_generation = os.getenv("PUBLIC_GENERATION") == "1"
+        self.public_generation = mode == "demo" and public_generation
         self.allowed = PUBLIC.copy()
         if self.public_generation:
             self.allowed.update({("GET", "/api/generation"), ("POST", "/api/generate")})

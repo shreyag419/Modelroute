@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: modelroute
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: MODELROUTE_BUNDLE_URL
+        sync: false

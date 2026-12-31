@@ -51,9 +51,16 @@ def error(status, message):
     return JSONResponse({"detail": message}, status_code=status)
 
 
-def create_app(path=None, bundle=BUNDLE, mode=None):
+def create_app(
+    path=None,
+    bundle=BUNDLE,
+    mode=None,
+    *,
+    public_generation=None,
+    allow_generation=True,
+):
     mode = os.getenv("MODELROUTE_MODE", "local") if mode is None else mode
-    access = Access(mode)
+    access = Access(mode, public_generation=public_generation)
     demo = mode == "demo"
     retention = int(os.getenv("RETENTION_DAYS", "0"))
     if retention < 0:
@@ -316,7 +323,7 @@ def create_app(path=None, bundle=BUNDLE, mode=None):
         )
         return result
 
-    register(api, workspace, recommend)
+    register(api, workspace, recommend, enabled=allow_generation)
 
     @api.post("/api/route")
     def route(data: RequestData, owner=Depends(workspace)) -> Result:

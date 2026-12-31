@@ -99,8 +99,8 @@ def visitor(request: Request):
     return values[0] if len(values) == 1 else ""
 
 
-def register(api, workspace, recommend, *, public=False):
-    key = secret("OPENROUTER_API_KEY")
+def register(api, workspace, recommend, *, public=False, enabled=True):
+    key = secret("OPENROUTER_API_KEY") if enabled else ""
     attempts = deque()
     active = asyncio.Lock()
     quota = DailyQuota(os.environ["PUBLIC_QUOTA_DB"]) if public else None

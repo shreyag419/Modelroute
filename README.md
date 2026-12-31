@@ -610,6 +610,41 @@ Interactive request schemas and response documentation are available at `/docs` 
 
 ---
 
+## Deploy on Render Free
+
+The root Dockerfile builds React and serves it alongside FastAPI on one origin. Render terminates HTTPS and supplies `PORT` (default 10000). The existing Docker Compose profiles are separate.
+
+1. Push the deployment files to the branch you want Render to build. In Render choose **New → Blueprint**, connect the Git repository, select that branch and use `render.yaml`. For manual setup, use the equivalent settings below. See [Render Blueprints](https://render.com/docs/blueprint-spec).
+2. Make the verified `release/modelroute-p7.zip` available at a direct HTTPS download URL. For private distribution, upload just that ZIP to storage you control and create a read-only signed GET URL. Keep the URL valid through future cold starts and replace it in Render before expiry. If redistribution is authorized, a release asset URL also works. The ZIP and signed URL stay out of Git and image layers. The startup command downloads the ZIP and checks all four file hashes before loading the frozen router. HTML share pages and expired links fail startup.
+3. Set `MODELROUTE_BUNDLE_URL` in the service's **Environment** settings and deploy. Open the provided `onrender.com` address and check `/health` for `status: ready` and `mode: demo`, then try Compare models. Expect 11 candidates and access to Model Explorer and Research Lab.
+
+| Render dashboard field | Value |
+|---|---|
+| Service | Web Service |
+| Source | Your Git repository and deployment branch |
+| Runtime | Docker |
+| Instance type | Free |
+| Root directory | Repository root (leave blank) |
+| Dockerfile path | `./Dockerfile` |
+| Docker build context | `.` |
+| Docker command | Leave blank to use the image command |
+| Health check path | `/health` |
+| Persistent disk | None |
+| Environment | `MODELROUTE_BUNDLE_URL` only for the ordinary public demo |
+
+Public demo mode runs read-only comparisons. The process-wide limit is 60 comparison or other API POST attempts per minute and 30 requests per second overall, excluding health probes. It does not use client-supplied forwarding headers, write to SQLite or call an LLM provider. Leave provider keys unset.
+
+For a password-protected workspace, set `RENDER_ACCESS=private` and set `OPERATOR_PASSWORD` to a random secret of at least 32 characters in Render. Sign in as `operator`. This mode enables the existing workspace pages and routing APIs, with generation disabled and session/history data held in `/tmp/modelroute.sqlite3`. Treat it as disposable. Free services lose local filesystem changes on restart, redeploy and idle spin-down. Public generation quotas also need durable storage, so the Render service runs comparisons only for anonymous visitors. See [Render Free limits](https://render.com/docs/free).
+
+For the same memory cap locally, run this from the project root in PowerShell.
+
+```powershell
+docker build -t modelroute-render .
+docker run --rm -p 127.0.0.1:10000:10000 --memory=512m --memory-swap=512m --cpus=0.1 -e BUNDLE_ARCHIVE=/input/bundle.zip --mount "type=bind,source=$PWD\release\modelroute-p7.zip,target=/input/bundle.zip,readonly" modelroute-render
+```
+
+Open [the local Render build](http://127.0.0.1:10000/). In the capped Linux container, startup and 16 comparisons in batches of four peaked at about 286 MiB, with no OOM events. This includes container file cache. Confirm the remote service stays healthy after a cold start with your artifact URL. Hosting quota, artifact URL availability and Render-side memory still need monitoring after deployment.
+
 ## Testing and Verification
 
 To test the application without rerunning the frozen research, run the commands below with the serving bundle and frontend dependencies installed.
