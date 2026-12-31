@@ -1,12 +1,13 @@
-"""Local, private-by-workspace recommendation API. No provider calls."""
+"""Local, public demo and operator recommendation API. No provider calls."""
 
+import asyncio
 import hashlib
 import hmac
 import json
 import logging
 import os
 from collections import Counter
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from time import perf_counter
 from uuid import UUID, uuid4
@@ -21,7 +22,9 @@ from starlette.exceptions import HTTPException as StarletteError
 from . import research
 from . import storage as db
 from .inference import VERSION, Router
+from .operations import Access
 from .package import BUNDLE, DIGESTS, ROOT
+from .retention import cleanup
 from .schemas import (
     Analytics,
     Feedback,
@@ -47,38 +50,84 @@ def error(status, message):
     return JSONResponse({"detail": message}, status_code=status)
 
 
-def create_app(path=None, bundle=BUNDLE):
+def create_app(path=None, bundle=BUNDLE, mode=None):
+    mode = os.getenv("MODELROUTE_MODE", "local") if mode is None else mode
+    access = Access(mode)
+    demo = mode == "demo"
+    retention = int(os.getenv("RETENTION_DAYS", "0"))
+    if retention < 0:
+        raise ValueError("Use 0 to disable retention")
+
+    async def maintain(app):
+        while True:
+            await asyncio.sleep(86400)
+            try:
+                counts = await asyncio.to_thread(
+                    cleanup, app.state.engine, retention, apply=True
+                )
+                log.info(json.dumps({"event": "cleanup", **counts}))
+            except Exception:  # noqa: BLE001 - keep the maintenance loop alive
+                log.error('{"event":"cleanup_failed"}')
+
     @asynccontextmanager
     async def lifespan(app):
         app.state.router = None
         try:
             app.state.router = Router(bundle)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - redact errors at the service boundary
             log.error(
-                json.dumps(dict(event="artifact_failure", kind=type(exc).__name__))
+                json.dumps({"event": "artifact_failure", "kind": type(exc).__name__})
             )
-        app.state.engine = db.database(
-            path or os.getenv("DATABASE_PATH", "modelroute.sqlite3")
-        )
-        yield
-        app.state.engine.dispose()
+        app.state.research = JSONResponse(research.results())
+        task = None
+        if not demo:
+            app.state.engine = db.database(
+                path or os.getenv("DATABASE_PATH", "modelroute.sqlite3")
+            )
+            if retention:
+                counts = cleanup(app.state.engine, retention, apply=True)
+                log.info(json.dumps({"event": "cleanup", **counts}))
+                task = asyncio.create_task(maintain(app))
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+            if not demo:
+                app.state.engine.dispose()
 
     api = FastAPI(
         title="ModelRoute",
-        version="8.0",
+        version="9.0",
+        openapi_url=None if demo else "/openapi.json",
         lifespan=lifespan,
         description="Recommendations only. Candidate costs in historical USD per thousand. Ledger totals in USD.",
     )
-    api.add_middleware(
-        CORSMiddleware,
-        allow_origins=os.getenv(
-            "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
-        ).split(","),
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "X-Workspace"],
-    )
+    if mode == "local":
+        api.add_middleware(
+            CORSMiddleware,
+            allow_origins=os.getenv(
+                "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+            ).split(","),
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type", "X-Workspace"],
+        )
 
     @api.middleware("http")
+    async def guard(request, call_next):
+        response = access.check(request)
+        if response is None:
+            access.active += 1
+            try:
+                response = await size_limit(request, call_next)
+            finally:
+                access.active -= 1
+        access.counts[str(response.status_code)] += 1
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     async def size_limit(request, call_next):
         if request.method == "POST":
             size = 0
@@ -91,9 +140,9 @@ def create_app(path=None, bundle=BUNDLE):
             request._body = b"".join(chunks)
         try:
             return await call_next(request)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - redact errors at the service boundary
             log.error(
-                json.dumps(dict(event="request_failure", kind=type(exc).__name__))
+                json.dumps({"event": "request_failure", "kind": type(exc).__name__})
             )
             return error(
                 500, "Request failed without a confirmed result. Check history."
@@ -118,12 +167,21 @@ def create_app(path=None, bundle=BUNDLE):
             )
         return api.state.router
 
+    @api.get("/live")
+    def live():
+        return {"status": "alive"}
+
+    @api.get("/api/metrics")
+    def metrics():
+        return access.metrics()
+
     @api.get("/health")
     def health() -> dict[str, str]:
         router()
-        with engine().connect() as conn:
-            conn.exec_driver_sql("SELECT 1")
-        return {"status": "ready", "version": VERSION}
+        if not demo:
+            with engine().connect() as conn:
+                conn.exec_driver_sql("SELECT 1")
+        return {"status": "ready", "version": VERSION, "mode": mode}
 
     @api.get("/api/models")
     def models() -> list[ModelInfo]:
@@ -131,16 +189,20 @@ def create_app(path=None, bundle=BUNDLE):
 
     @api.get("/api/policies")
     def policies() -> dict[str, str]:
-        return dict(
-            maximum="TF-IDF Ridge · unconstrained",
-            balanced="Mapped forest · Q90 cap",
-            saver="Fixed quality · estimated pacing",
-            adaptive="Rejected · offline research only",
-        )
+        options = {
+            "maximum": "TF-IDF Ridge · unconstrained",
+            "balanced": "Mapped forest · Q90 cap",
+            "saver": "Fixed quality · estimated pacing",
+            "adaptive": "Rejected · offline research only",
+        }
+
+        if demo:
+            options.pop("saver")
+        return options
 
     @api.get("/api/research/results")
     def results() -> dict[str, list[dict[str, str]]]:
-        return research.results()
+        return api.state.research
 
     @api.get("/api/card", response_class=PlainTextResponse)
     def card() -> str:
@@ -149,6 +211,29 @@ def create_app(path=None, bundle=BUNDLE):
     @api.get("/api/versions")
     def versions() -> dict[str, str]:
         return DIGESTS
+
+    if demo:
+
+        @api.post("/api/compare")
+        def preview(data: RequestData) -> Result:
+            if data.session_id or data.policy == "saver":
+                raise HTTPException(403, "Sessions disabled in demo")
+            start = perf_counter()
+            model = router()
+            result = model.decide(data, model.predict(data.prompt))
+            result.latency_ms = round(1000 * (perf_counter() - start), 3)
+            log.info(
+                json.dumps(
+                    {
+                        "event": "preview",
+                        "latency_ms": result.latency_ms,
+                        "policy": data.policy,
+                    }
+                )
+            )
+            return result
+
+        return api
 
     @api.post("/api/sessions", status_code=201)
     def create(data: NewSession, owner=Depends(workspace)) -> SessionView:
@@ -213,12 +298,12 @@ def create_app(path=None, bundle=BUNDLE):
                 )
         log.info(
             json.dumps(
-                dict(
-                    event="route" if record else "preview",
-                    policy=data.policy,
-                    latency_ms=result.latency_ms,
-                    abstained=result.abstained,
-                )
+                {
+                    "event": "route" if record else "preview",
+                    "policy": data.policy,
+                    "latency_ms": result.latency_ms,
+                    "abstained": result.abstained,
+                }
             )
         )
         return result
@@ -235,6 +320,8 @@ def create_app(path=None, bundle=BUNDLE):
     def feedback(
         data: Feedback, owner=Depends(workspace), authorization: str = Header("")
     ) -> Result:
+        if mode == "private":
+            raise HTTPException(403, "Feedback is local only")
         secret = os.getenv("FEEDBACK_TOKEN")
         if not secret or not hmac.compare_digest(
             authorization.encode(), ("Bearer " + secret).encode()
@@ -256,9 +343,10 @@ def create_app(path=None, bundle=BUNDLE):
             conn.execute(
                 db.events.insert().values(
                     decision_id=row.id,
-                    event=dict(
-                        cost_usd=data.cost_usd, at=datetime.now(UTC).isoformat()
-                    ),
+                    event={
+                        "cost_usd": data.cost_usd,
+                        "at": datetime.now(UTC).isoformat(),
+                    },
                 )
             )
             conn.execute(

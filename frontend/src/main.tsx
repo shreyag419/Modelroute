@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 import {
   api,
+  configure,
+  deployment,
   Decision,
   Mode,
   Session,
@@ -95,19 +97,23 @@ const samples = [
   ],
 ];
 function Playground({
+  demo,
+  remember,
   sessions,
   sid,
   change,
   refresh,
 }: {
+  demo: boolean;
+  remember: (d: Decision) => void;
   sessions: Session[];
   sid: string;
   change: (id: string) => void;
   refresh: () => void;
 }) {
   const [prompt, P] = useState(samples[0][1]),
-    [mode, M] = useState<Mode>(localStorage.mode || "balanced"),
-    [cap, C] = useState(localStorage.cap || "1");
+    [mode, M] = useState<Mode>((!demo && localStorage.mode) || "balanced"),
+    [cap, C] = useState((!demo && localStorage.cap) || "1");
   const [d, D] = useState<Decision>(),
     [busy, B] = useState(false),
     [error, E] = useState(""),
@@ -117,7 +123,7 @@ function Playground({
     !!prompt.trim() &&
     (mode !== "balanced" || (!!cap && +cap >= 0 && +cap <= 100)) &&
     (mode !== "saver" || !!session);
-  async function submit(preview = false) {
+  async function submit(preview = demo) {
     if (!allowed) return;
     E("");
     B(true);
@@ -133,6 +139,7 @@ function Playground({
         },
       );
       D(response);
+      if (demo) remember(response);
       if (!preview) refresh();
     } catch (e) {
       E((e as Error).message);
@@ -253,19 +260,25 @@ function Playground({
             </button>
           )}
           <div className="flex gap-3 mt-5">
-            <button disabled={!allowed || busy} onClick={() => submit(true)}>
-              <Eye /> Preview
-            </button>
+            {!demo && (
+              <button disabled={!allowed || busy} onClick={() => submit(true)}>
+                <Eye /> Preview
+              </button>
+            )}
             <button
               className="primary grow"
               disabled={!allowed || busy}
               onClick={() => submit()}
             >
-              {busy ? "Routing…" : "Route prompt"} <ArrowRight />
+              {busy ? "Routing…" : demo ? "Compare models" : "Route prompt"}{" "}
+              <ArrowRight />
             </button>
           </div>
           <p className="fine">
-            <ShieldCheck /> Your prompt stays local and is never stored.
+            <ShieldCheck />{" "}
+            {demo
+              ? "Public demo · No history saved. Use non-sensitive examples."
+              : "ModelRoute processes prompts without saving their text."}
           </p>
           {error && <p role="alert">{error}</p>}
         </section>
@@ -282,7 +295,9 @@ function Playground({
             <p>
               {mode === "saver" && !session
                 ? "Select or create a session."
-                : "Preview the estimates or route this prompt."}
+                : demo
+                  ? "Compare the estimates for your prompt."
+                  : "Preview the estimates or route this prompt."}
             </p>
           </section>
         )}
@@ -311,6 +326,8 @@ function Playground({
 }
 
 function App() {
+  const demo = deployment === "demo";
+  const visible = (i: number) => i >= 0 && (!demo || [1, 2, 3].includes(i));
   const [dark, setDark] = useState(localStorage.theme === "dark");
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -319,7 +336,7 @@ function App() {
   const initial = nav.findIndex(
     (x) => x[0] === decodeURIComponent(location.hash.slice(1)),
   );
-  const [page, set] = useState(initial < 0 ? 1 : initial),
+  const [page, set] = useState(!visible(initial) ? 1 : initial),
     [menu, toggle] = useState(false),
     [epoch, update] = useState(0);
   const [sessions, S] = useState<Session[]>([]),
@@ -341,7 +358,7 @@ function App() {
       const i = nav.findIndex(
         (x) => x[0] === decodeURIComponent(location.hash.slice(1)),
       );
-      set(i < 0 ? 1 : i);
+      set(!visible(i) ? 1 : i);
       toggle(false);
       window.scrollTo(0, 0);
     };
@@ -354,12 +371,12 @@ function App() {
         const health = await api<{ status: string }>("/health");
         if (!current) return;
         H(health.status);
-        const s = await api<Session[]>("/api/sessions");
+        const s = demo ? [] : await api<Session[]>("/api/sessions");
         if (current) S(s);
         if (page === 0) A(await api<Stats>("/api/analytics"));
         if (page === 2) O(await api<Model[]>("/api/models"));
         if (page === 3) R(await api<Research>("/api/research/results"));
-        if ([0, 2, 4].includes(page)) {
+        if (!demo && [0, 2, 4].includes(page)) {
           const rows: Decision[] = [];
           const limit = page === 4 ? 200 : 5;
           while (current) {
@@ -407,27 +424,36 @@ function App() {
           </span>
           ModelRoute
         </a>
-        <small>Workspace</small>
-        {nav.map(([name, Icon], i) => (
-          <a
-            key={name}
-            href={"#" + name}
-            aria-current={page === i ? "page" : undefined}
-            className={page === i ? "active" : ""}
-            onClick={() => toggle(false)}
-          >
-            <Icon />
-            {name}
-          </a>
-        ))}
+        <small>{demo ? "Public demo" : "Workspace"}</small>
+        {nav.map(
+          ([name, Icon], i) =>
+            visible(i) && (
+              <a
+                key={name}
+                href={"#" + name}
+                aria-current={page === i ? "page" : undefined}
+                className={page === i ? "active" : ""}
+                onClick={() => toggle(false)}
+              >
+                <Icon />
+                {name}
+              </a>
+            ),
+        )}
         <div className="foot">
-          <a href="/docs" target="_blank">
-            <BookOpen /> API docs <ArrowUpRight className="ml-auto" />
+          <a
+            href={deployment === "local" ? "/docs" : "/api/card"}
+            target="_blank"
+          >
+            <BookOpen /> {deployment === "local" ? "API docs" : "Model card"}{" "}
+            <ArrowUpRight className="ml-auto" />
           </a>
           <div className="engine">
             <Cpu />
             <div>
-              <b>Local inference</b>
+              <b>
+                {deployment === "local" ? "Local inference" : "Frozen router"}
+              </b>
               <p>Phase 7 · RouterBench</p>
             </div>
           </div>
@@ -450,7 +476,7 @@ function App() {
             {menu ? <X /> : <Menu />}
           </button>
           <span className="crumb">
-            <PanelLeft /> Workspace
+            <PanelLeft /> {demo ? "Public demo" : "Workspace"}
           </span>
           <ChevronRight />
           <b>{nav[page][0]}</b>
@@ -475,9 +501,18 @@ function App() {
           <div className="pagehead">
             <div>
               <h1>{page === 1 ? "Routing Playground" : nav[page][0]}</h1>
-              <p className="subtitle">{nav[page][2]}</p>
+              <p className="subtitle">
+                {demo && page === 2
+                  ? "Historical candidates and your latest preview."
+                  : nav[page][2]}
+              </p>
             </div>
-            {page === 1 ? (
+            {demo && page === 1 ? (
+              <a href="#Research Lab">
+                <FlaskConical />
+                Research Lab
+              </a>
+            ) : page === 1 ? (
               <a href="#Request History">
                 <HistoryIcon /> View history
               </a>
@@ -495,7 +530,11 @@ function App() {
             </p>
           )}
           {page === 1 ? (
-            <Playground {...{ sessions, sid, change, refresh }} />
+            <Playground
+              demo={demo}
+              remember={(d) => I([d])}
+              {...{ sessions, sid, change, refresh }}
+            />
           ) : page === 0 && stats ? (
             <Overview {...{ stats, sessions, items }} />
           ) : page === 2 ? (
@@ -514,4 +553,21 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const root = createRoot(document.getElementById("root")!);
+async function boot() {
+  try {
+    const health = await api<{ mode: string }>("/health");
+    if (!["local", "demo", "private"].includes(health.mode)) throw Error();
+    configure(health.mode);
+    root.render(<App />);
+  } catch {
+    root.render(
+      <main>
+        <p role="alert">
+          Router unavailable. <button onClick={boot}>Retry</button>
+        </p>
+      </main>,
+    );
+  }
+}
+boot();

@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -61,6 +62,7 @@ def fresh(settings):
     return {
         **settings.model_dump(),
         "window": str(uuid4()),
+        "touched": datetime.now(UTC).isoformat(),
         "estimated": 0.0,
         "observed": 0.0,
         "settled": 0,
@@ -93,6 +95,7 @@ def lookup(conn, owner, sid):
 
 
 def save(conn, sid, state):
+    state["touched"] = datetime.now(UTC).isoformat()
     conn.execute(sessions.update().where(sessions.c.id == sid).values(state=state))
 
 

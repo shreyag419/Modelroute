@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  deployment,
   modes,
   Mode,
   money,
@@ -49,11 +50,13 @@ export function ModeSelect({
     <label>
       Routing policy
       <select value={mode} onChange={(e) => onChange(e.target.value as Mode)}>
-        {Object.entries(modes).map(([k, v]) => (
-          <option key={k} value={k}>
-            {v}
-          </option>
-        ))}
+        {Object.entries(modes)
+          .filter(([key]) => deployment !== "demo" || key !== "saver")
+          .map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
       </select>
     </label>
   );

@@ -18,3 +18,10 @@ artifacts/
 node_modules/
 dist/
 .env.local
+
+secrets/
+.env.*
+!.env.example
+*.crt
+*.key
+release/

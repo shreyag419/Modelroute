@@ -3,8 +3,11 @@
 import argparse
 import hashlib
 import os
+import tempfile
+import urllib.request
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = Path(os.getenv("MODEL_DIR", ROOT / "artifacts/serving"))
@@ -31,8 +34,7 @@ def stage(source=ROOT / "artifacts/phase5/development", destination=BUNDLE):
         for name in DIGESTS
     }
     destination.mkdir(parents=True, exist_ok=True)
-    for name, data in files.items():
-        (destination / name).write_bytes(data)
+    install(files, destination)
     print("Verified deployment bundle", destination)
 
 
@@ -48,15 +50,87 @@ def restore(archive, destination=BUNDLE):
             if hashlib.sha256(files[name]).hexdigest() != expected:
                 raise ValueError(f"Unexpected digest for {name}")
     destination.mkdir(parents=True, exist_ok=True)
+    install(files, destination)
+
+
+def install(files, destination):
     for name, data in files.items():
-        (destination / name).write_bytes(data)
+        with tempfile.NamedTemporaryFile(dir=destination, delete=False) as stream:
+            stream.write(data)
+        temp = Path(stream.name)
+        temp.chmod(0o644)
+        temp.replace(destination / name)
+
+
+def checked_url(url):
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+    ):
+        raise ValueError("Expected a trusted HTTPS URL")
+    return url
+
+
+class SecureRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return super().redirect_request(
+            req, fp, code, msg, headers, checked_url(newurl)
+        )
+
+
+def ensure(destination=BUNDLE, archive=None, url=None):
+    try:
+        for name in DIGESTS:
+            verified(destination / name)
+        return "verified"
+    except (FileNotFoundError, ValueError):
+        pass
+    if archive and Path(archive).is_file():
+        restore(archive, destination)
+        return "restored"
+    if not url:
+        raise ValueError("Supply a trusted modelroute-p7.zip or MODELROUTE_BUNDLE_URL")
+    opener = urllib.request.build_opener(SecureRedirect)
+    with tempfile.TemporaryFile() as tmp:
+        try:
+            with opener.open(checked_url(url), timeout=45) as response:
+                while chunk := response.read(1024 * 1024):
+                    if tmp.tell() + len(chunk) > 64 * 1024 * 1024:
+                        raise ValueError("Oversized download")
+                    tmp.write(chunk)
+        except (OSError, ValueError):
+            raise ValueError(
+                "Bundle download failed, check trusted HTTPS source"
+            ) from None
+        tmp.seek(0)
+        restore(tmp, destination)
+    return "installed"
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--restore", type=Path)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--restore", type=Path)
+    source.add_argument("--ensure", action="store_true")
+    source.add_argument("--verify", action="store_true")
     args = parser.parse_args()
-    if args.restore:
+    if args.verify:
+        for name in DIGESTS:
+            verified(BUNDLE / name)
+        print("Verified locked artifacts")
+    elif args.ensure:
+        print(
+            ensure(
+                archive=os.getenv(
+                    "BUNDLE_ARCHIVE", ROOT / "artifacts/modelroute-p7.zip"
+                ),
+                url=os.getenv("MODELROUTE_BUNDLE_URL"),
+            )
+        )
+    elif args.restore:
         restore(args.restore)
     else:
         stage()

@@ -5,6 +5,18 @@
 A machine learning-powered routing platform that intelligently selects large language models based on predicted response quality, inference cost, uncertainty and budget constraints.
 
 
+## Phase 9 deployment
+
+**ModelRoute recommends one of 11 historical candidates or abstains.** It does not generate an LLM response. The research, thresholds and selected policies remain frozen. See the [final model card](reports/final_model_card.md) and [deployment guide](deploy/README.md).
+
+| Use | Start from the repository root | Prerequisite |
+|---|---|---|
+| Full local dashboard | `docker compose up --build -d --wait` | Verified files in artifacts/serving |
+| Stateless demo | `docker compose -f compose.production.yaml up --build -d --wait` | Trusted ZIP in release/modelroute-p7.zip or private HTTPS source |
+| Operator dashboard | Add the [private overlay](deploy/README.md#private-workspace) | Dedicated secret, hostname and storage |
+
+For a local walkthrough visit [the playground](http://127.0.0.1:8080/#Playground) after startup. Preview an example, lower the Balanced cap to zero, then select Maximum Quality and inspect the prediction table. All costs are historical estimates.
+
 ## Overview
 
 Not every query requires the most powerful or expensive language model.
@@ -453,6 +465,8 @@ Modelroute/
 │   ├── main.py
 │   ├── inference.py
 │   ├── schemas.py
+│   ├── operations.py
+│   ├── retention.py
 │   ├── storage.py
 │   ├── research.py
 │   ├── package.py
@@ -462,6 +476,7 @@ Modelroute/
 ├── frontend/
 │   ├── src/
 │   ├── package.json
+│   ├── deploy-smoke.mjs
 │   ├── smoke.mjs
 │   ├── nginx.conf
 │   └── Dockerfile
@@ -489,6 +504,9 @@ Modelroute/
 ├── .env.example
 ├── .dockerignore
 ├── .gitignore
+├── deploy/
+├── compose.production.yaml
+├── compose.private.yaml
 ├── compose.yaml
 ├── requirements.txt
 └── README.md
@@ -535,23 +553,24 @@ Linux or macOS:
 source .venv/bin/activate
 ```
 
-Install the dependencies:
+Install serving dependencies for Python 3.13. Docker-only runs can skip the virtual environment. The root requirements file is for research.
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r backend/requirements.txt pytest
 ```
 
 ### Prepare Model Artifacts
 
 Trained artifacts are excluded from Git because of their size.
 
-A fresh repository clone requires the verified trained inference artifacts or the corresponding artifact reproduction process.
-
-Once the required trained artifacts are available, prepare the serving bundle:
+Place the private release at artifacts/modelroute-p7.zip for local use, or supply MODELROUTE_BUNDLE_URL through a trusted environment. The following commands reuse a valid cache or install the pinned files.
 
 ```bash
-python -m backend.package
+python -m backend.package --ensure
+python -m backend.package --verify
 ```
+
+Only maintainers with the original Phase 5 development artifacts can recreate this ZIP with `python -m backend.package`. Do not retrain the router to start the application.
 
 The serving pipeline verifies the original model artifact hashes before deserialization.
 
@@ -610,23 +629,27 @@ http://localhost:8080/docs
 
 ## Testing and Verification
 
-The application has been evaluated through automated testing, development inference parity checks, browser smoke testing and local container deployment.
+Phase 9 checks focus on serving and deployment. No held-out evaluation is rerun.
 
-| Verification | Result |
+```bash
+python -m pytest tests/test_phase8.py tests/test_phase9.py -q -rs
+npm --prefix frontend ci
+npm --prefix frontend test
+npm --prefix frontend run build
+```
+
+For browser checks use the [staging instructions](deploy/README.md). Local smoke testing with `npm --prefix frontend run smoke` writes synthetic records and refreshes screenshots. Set SKIP_SCREENSHOTS=1 to preserve images. Use a separate Compose project for these tests.
+
+| Local verification with frozen artifacts | Result |
 |---|---|
-| Python automated tests | 80 passed |
-| Backend integration tests | 6 passed, included in Python total |
+| Phase 8 and 9 Python tests | 11 passed, including 72 development-only parity comparisons |
 | Frontend component tests | 3 passed |
-| Development routing parity | 72 comparisons passed |
-| Browser end-to-end smoke test | Passed |
-| Responsive layout verification | Passed |
-| Frontend production build | Passed |
-| Docker backend build | Passed |
-| Docker frontend build | Passed |
-| Docker Compose startup | Passed |
-| Backend health endpoint | Ready |
+| Production frontend build | Passed |
+| Chrome on local Docker | Six pages, three policies and mobile workflow passed |
+| Chrome on demo HTTPS | Preview, isolation, navigation and throttling passed |
+| Chrome on private HTTPS | Operator authentication, logged route, history and metrics passed |
 
-One integration test was deselected to avoid unnecessary access to consumed held-out evaluation data.
+Missing private inputs cause dependent tests to skip. Check the skip reasons before certifying a release.
 
 GitHub Actions configuration is included for continuous integration. Remote CI execution has not yet been verified.
 
@@ -669,9 +692,7 @@ See the [Final Model Card](reports/final_model_card.md) for additional details.
 - External LLM generation is disabled by default.
 - The core routing engine does not require third-party API credentials.
 
-The current application is intended for local use and research demonstrations.
-
-Public deployment requires additional authentication, TLS, rate limiting and operational security controls.
+Keep the local profile on loopback. The Phase 9 demo supports stateless HTTPS previews with ingress limits. The private profile adds operator authentication and automatic expiry. See [operational limits and rollback](deploy/README.md#operate-and-recover) before exposing a host.
 
 ---
 
@@ -700,7 +721,7 @@ These limitations are explicitly documented to distinguish experimental findings
 - Real-world delayed-feedback evaluation.
 - Improved uncertainty estimation under distribution shift.
 - Enforceable provider-side spending controls.
-- Secure public deployment.
+- Verify public DNS, certificate issuance and monitoring on the chosen host.
 
 ---
 

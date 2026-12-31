@@ -19,7 +19,11 @@ try {
   await mkdir("../docs", { recursive: true });
   const shot = async (name) => {
     await page.waitForTimeout(1000);
-    await page.screenshot({ path: "../docs/" + name + ".png", fullPage: true });
+    if (!process.env.SKIP_SCREENSHOTS)
+      await page.screenshot({
+        path: "../docs/" + name + ".png",
+        fullPage: true,
+      });
   };
   const click = async (name) =>
     page.getByText(name, { exact: true }).first().click();
@@ -88,9 +92,11 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("mobile");
   assert.ok(
-    await page.locator(".candidates").evaluate(
-      (table) => table.scrollWidth <= table.parentElement.clientWidth,
-    ),
+    await page
+      .locator(".candidates")
+      .evaluate(
+        (table) => table.scrollWidth <= table.parentElement.clientWidth,
+      ),
   );
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("link", { name: "Overview" }).click();

@@ -56,22 +56,30 @@ export type Model = {
   availability: string;
 };
 export type Research = Record<string, Record<string, string>[]>;
+export let deployment = "local";
+export function configure(mode: string) {
+  deployment = mode;
+}
 export async function api<T>(path: string, body?: unknown): Promise<T> {
-  let id = localStorage.getItem("workspace");
-  if (!id) {
-    id = crypto.randomUUID();
-    localStorage.setItem("workspace", id);
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (deployment !== "demo" && path !== "/health") {
+    let id = localStorage.getItem("workspace");
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem("workspace", id);
+    }
+    headers["X-Workspace"] = id;
   }
   const res = await fetch(path, {
-    headers: { "X-Workspace": id, "Content-Type": "application/json" },
+    headers,
     method: body ? "POST" : "GET",
     body: body ? JSON.stringify(body) : undefined,
   });
   const obj = await res.json().catch(() => null);
   if (!res.ok || !obj)
-    throw new Error(
-      obj?.detail || "API unavailable. Check the local services.",
-    );
+    throw new Error(obj?.detail || "API unavailable. Please retry shortly.");
   return obj;
 }
 export const money = (n: number | null, d = 4) =>

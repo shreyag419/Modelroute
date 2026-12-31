@@ -325,8 +325,8 @@ export function Explorer({
         </div>
         <p>
           {last
-            ? "Latest logged request · " + modes[last.policy]
-            : "Route a prompt to compare predictions."}{" "}
+            ? "Latest comparison · " + modes[last.policy]
+            : "Open the playground to compare predictions."}{" "}
           Task mix, language and prompt format can change rankings.
         </p>
       </section>
@@ -617,8 +617,8 @@ export function Settings({
           bounds failed during mathematics shift.
         </p>
         <div className="flex gap-4 my-4">
-          <a href="/docs" target="_blank">
-            API docs <ExternalLink />
+          <a href="/api/versions" target="_blank">
+            Artifact hashes <ExternalLink />
           </a>
           <a href="/api/card" target="_blank">
             Model card <ExternalLink />

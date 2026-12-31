@@ -1,0 +1,15 @@
+services:
+  api:
+    environment:
+      MODELROUTE_MODE: private
+      OPERATOR_PASSWORD_FILE: /run/secrets/operator_password
+      DATABASE_PATH: /state/modelroute.sqlite3
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+    secrets: [operator_password]
+    volumes:
+      - records:/state
+volumes:
+  records:
+secrets:
+  operator_password:
+    file: ${OPERATOR_PASSWORD_PATH:-./secrets/operator_password}
