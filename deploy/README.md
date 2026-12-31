@@ -6,6 +6,7 @@ Run commands at the repository root with Docker Compose v2 or newer and Linux co
 |---|---|---|
 | Local | `docker compose up --build --wait -d` | Loopback 8080, workspace UUID, persistent SQLite, optional trusted local feedback. Keep off the internet. |
 | Demo | `compose.production.yaml` | Public previews, model list and research. No database. History, sessions, metrics, routing writes and feedback are denied. |
+| Public answers | Production file plus `compose.public.yaml` | Anonymous previews and opt-in free answers. Daily network counters only. No workspace or visitor credentials. |
 | Private | Production file plus `compose.private.yaml` | One operator, HTTP Basic over TLS plus browser workspace UUID. Shared static shell and health probes are public. SQLite persists decisions. Provider feedback disabled. |
 
 ## Stage and verify
@@ -63,6 +64,32 @@ curl -i https://demo.example.org/api/history
 
 Expect ready with mode demo and a 403 for history. Confirm the HTTP redirect, compare a sample, inspect all 11 candidates and open Research Lab. For a short walkthrough, change the Balanced cap to zero to demonstrate abstention, then switch to Maximum Quality. Explain that prices and scores are historical estimates.
 
+## Public answers
+
+Use one Docker host, one API replica and a persistent local Docker volume. Follow the demo DNS, release, TLS and .env.production instructions above. Only the owner installs the key. Visitors do not need a login or credentials.
+
+1. On the host, put an OpenRouter key in a restricted directory outside the checkout. Set OPENROUTER_KEY_PATH in .env.production to the absolute file path. Store the key as plain UTF-8 without a BOM. Ensure the API user (UID 10001) can read it. Keep the mounted file private. Use a dedicated free-only account without paid fallback or paid plugins.
+2. Use the same project name and flags on every update. Add the public overlay only to the production base. The API gets outbound access and a read-only secret. Only Caddy publishes ports.
+
+```bash
+docker compose --env-file .env.production -f compose.production.yaml -f compose.public.yaml config --quiet
+docker compose --env-file .env.production -f compose.production.yaml -f compose.public.yaml up --build --wait -d
+curl -fsS https://demo.example.org/api/generation
+```
+
+3. Replace the hostname with yours. Expect enabled and a quota object containing visitor_remaining, global_remaining and reset_at. A fresh deployment starts at 5 and 40. Inspect the browser in a new session, verify that history is forbidden and test a non-sensitive prompt. Confirm that the execution model, streamed text and counters update. A loaded key does not confirm provider acceptance. Monitor quotas, errors, disk space and certificate validity. Verify from two independent networks before launch.
+4. To suspend generation, redeploy the production base alone with the same project name and --force-recreate. Retain the public_quota volume. Never use down -v for upgrades. Recreate the API after rotating the key.
+
+### How the safeguards work
+
+- One visitor is approximated by the direct IPv4 address or IPv6 /64 seen by [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy). Caddy overwrites X-Route-Client. Never expose Nginx or the API directly or attach untrusted containers to their networks. A CDN, platform load balancer or NAT may cause many visitors to share one bucket. Switching networks may obtain a new bucket. Review trusted proxy configuration on the actual host. Do not trust arbitrary X-Forwarded-For values.
+- SQLite serializes reservations before the external request. Each day permits 5 attempts per visitor network and 40 across the project. The API keeps one active stream and a short-term 5/minute guard. Daily limits survive process and container restarts with the same volume. Multiple independent volumes cannot enforce a shared global limit.
+- Quotas reset at 00:00 UTC. On the next check, the service replaces the previous day’s random salt and pseudonymous counters. It stores no raw address, prompt, answer, account or browser ID in the quota database. Review infrastructure logs independently. The page refreshes counts after attempts, on focus and every minute.
+- Compare, invalid requests and abstentions use no generation quota. Regeneration, upstream failures and cancellation after reservation count. The last allowed answer can finish. Exhaustion, missing identity or failed quota storage prevents further provider calls and leaves comparisons available. Provider capacity may be lower. No automatic paid retries.
+- Public answer requests return a route preview first, then a quota event on reservation or denial. Check the terminal done or error event. Only the prompt goes to the provider. The free pool chooses the actual execution model independently. Do not submit confidential information.
+
+For an isolated check use the public-test steps in .github/workflows/phase8.yml on a fresh test project with tests/compose.stream.yaml. The fixture replaces the provider transport and requires no real key. Never deploy the fixture on a public host.
+
 ## Operate and recover
 
 - Monitor GET /live for process availability and GET /health for loaded artifacts and, in private mode, database connectivity. Alert on repeated failures, rising latency, 5xx responses, 429 spikes, low disk space, expired certificates and cleanup_failed logs. Private GET /api/metrics exposes process counters since startup. Check container health and logs with the same Compose flags used at startup. Health status alone does not restart a hung process.
@@ -73,7 +100,7 @@ Expect ready with mode demo and a 403 for history. Confirm the HTTP redirect, co
 
 ## Optional free generation
 
-The generation overlay enables outbound networking and mounts a key only in the API container. Use it with loopback local mode or a protected, single-operator private setup. The demo always denies generation. Never mount the key on public demo deployments. Use a dedicated key with no paid credits or paid fallback configuration. No key belongs in JavaScript, Docker build arguments, logs, Git, or a URL.
+The generation overlay enables outbound networking and mounts a key only in the API container. Use it with loopback local mode or a protected, single-operator private setup. For anonymous visitors use the separate public overlay below. The base demo denies generation. Use a dedicated key with no paid credits or paid fallback configuration. No key belongs in JavaScript, Docker build arguments, logs, Git, or a URL.
 
 1. Obtain an [OpenRouter key](https://openrouter.ai/keys). Save it in secrets/openrouter_key as plain UTF-8 without a BOM. On Linux protect the parent directory and allow the container user to read the mounted file, as with the operator password. OPENROUTER_KEY_PATH overrides the host path. Direct Python runs accept OPENROUTER_API_KEY_FILE or OPENROUTER_API_KEY in the backend environment.
 2. Follow the private setup above. Reuse the same project name and any existing --env-file settings. For local staging with private authentication run the following from the root.
@@ -86,7 +113,7 @@ docker compose -p modelroute-private -f compose.production.yaml -f compose.priva
 
 POST /api/generate requires X-Workspace and the standard prompt and policy fields plus boolean consent set to true. It returns newline-delimited JSON. The first event is a route preview. Expect delta events followed by done or a terminal error. Check the final event even on HTTP 200. A missing usage field means unknown. Generation latency measures the upstream stream through completion. Errors and partial answers never produce synthetic usage data. See the [streaming protocol](https://learn.openrouter.ai/courses/first-request/stream-it).
 
-Only the prompt is sent to [openrouter/free](https://openrouter.ai/docs/guides/routing/routers/free-router). The client cannot select a paid model, provider, destination or fallback. The server requests up to 1,024 output tokens with a 90-second deadline. One active generation, five attempts per rolling minute and 40 per rolling day are allowed per process. Restarting resets these counters. Upstream limits can be lower. Stop cancels the client stream and the upstream request on disconnect, but a provider can still count the attempt. Review provider privacy practices and disable body capture on monitoring tools.
+Only the prompt is sent to [openrouter/free](https://openrouter.ai/docs/guides/routing/routers/free-router). The client cannot select a paid model, provider, destination or fallback. The server requests up to 1,024 output tokens with a 90-second deadline. Local and private deployments allow one active generation, five attempts per rolling minute and 40 per rolling day per process. Restarting resets these counters. Upstream limits can be lower. Stop cancels the client stream and the upstream request on disconnect, but a provider can still count the attempt. Review provider privacy practices and disable body capture on monitoring tools.
 
 ### Isolated Chrome test without a provider key
 

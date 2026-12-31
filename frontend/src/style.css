@@ -1087,3 +1087,22 @@ code {
   border-left: 3px solid var(--accent);
   padding-left: 12px;
 }
+
+.actionSlot:empty {
+  display: none;
+}
+.quota {
+  display: grid;
+  gap: 3px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: var(--pale);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.quota strong {
+  color: var(--accent);
+}
+.quota small {
+  color: var(--dim);
+}

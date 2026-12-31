@@ -5,7 +5,14 @@ import { api, deployment, request, type Decision } from "./api";
 const Markdown = lazy(() => import("./Markdown"));
 
 type Usage = { prompt_tokens?: number; completion_tokens?: number };
+export type Quota = {
+  visitor_remaining: number;
+  global_remaining: number;
+  reset_at: string;
+};
+export type Capability = { enabled: boolean; quota?: Quota };
 type Chunk =
+  | { type: "quota"; quota: Quota }
   | { type: "route"; decision: Decision }
   | { type: "delta"; text: string; model: string | null }
   | { type: "error"; message: string }
@@ -44,8 +51,11 @@ export async function receive(res: Response, update: (item: Chunk) => void) {
   }
 }
 
-let capability: Promise<{ enabled: boolean }> | undefined;
+let privateCapability: Promise<Capability> | undefined;
 export function Answer({
+  capability,
+  onQuota,
+  refreshQuota,
   slot,
   payload,
   allowed,
@@ -53,6 +63,9 @@ export function Answer({
   setBusy,
   onRoute,
 }: {
+  capability?: Capability;
+  onQuota: (q: Quota) => void;
+  refreshQuota: () => void;
   slot: HTMLDivElement | null;
   payload: object;
   allowed: boolean;
@@ -61,7 +74,17 @@ export function Answer({
   onRoute: (d?: Decision) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [enabled, enable] = useState<boolean>();
+  const [configured, enable] = useState<boolean>();
+  const demo = deployment === "demo";
+  const quota = capability?.quota;
+  const enabled = demo
+    ? !!(
+        capability?.enabled &&
+        quota &&
+        quota.visitor_remaining &&
+        quota.global_remaining
+      )
+    : configured;
   const [text, T] = useState(""),
     [error, E] = useState(""),
     [model, M] = useState<string | null>(null);
@@ -70,9 +93,10 @@ export function Answer({
     [copy, C] = useState("Copy");
   const controller = useRef<AbortController | null>(null);
   useEffect(() => {
-    (capability ??= api<{ enabled: boolean }>("/api/generation"))
-      .then((r) => enable(r.enabled))
-      .catch(() => enable(false));
+    if (!demo)
+      (privateCapability ??= api<{ enabled: boolean }>("/api/generation"))
+        .then((r) => enable(r.enabled))
+        .catch(() => enable(false));
     return () => controller.current?.abort();
   }, []);
   async function start() {
@@ -94,6 +118,7 @@ export function Answer({
         ctrl.signal,
       );
       await receive(res, (event) => {
+        if (event.type === "quota") onQuota(event.quota);
         if (event.type === "route") onRoute(event.decision);
         if (event.type === "delta") {
           T((t) => t + event.text);
@@ -115,10 +140,12 @@ export function Answer({
       controller.current = null;
       R(false);
       setBusy(false);
+      if (demo) refreshQuota();
     }
   }
   if (!slot) return null;
-  if (!enabled)
+  if (demo && !enabled && !running && !text && !error) return null;
+  if (!demo && !enabled)
     return (
       <>
         {createPortal(
@@ -168,14 +195,14 @@ export function Answer({
     <>
       {createPortal(
         <>
-          {running ? (
+          {demo && !enabled && !running ? null : running ? (
             <button onClick={() => controller.current?.abort()}>
               <Square /> Stop
             </button>
           ) : (
             <button
               className="primary"
-              disabled={!allowed || busy}
+              disabled={!enabled || !allowed || busy}
               onClick={start}
             >
               {text ? (

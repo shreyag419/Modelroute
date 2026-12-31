@@ -1,0 +1,16 @@
+# Add ONLY to compose.production.yaml for anonymous, quota-limited free answers.
+services:
+  api:
+    environment:
+      PUBLIC_GENERATION: "1"
+      PUBLIC_QUOTA_DB: /state/public-quota.sqlite3
+      OPENROUTER_API_KEY_FILE: /run/secrets/openrouter_key
+    networks: [default]
+    secrets: [openrouter_key]
+    volumes:
+      - public_quota:/state
+volumes:
+  public_quota:
+secrets:
+  openrouter_key:
+    file: ${OPENROUTER_KEY_PATH:-./secrets/openrouter_key}

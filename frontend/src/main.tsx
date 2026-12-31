@@ -1,4 +1,4 @@
-import { Answer } from "./Answer";
+import { Answer, type Capability } from "./Answer";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -97,6 +97,7 @@ const samples = [
     "Write a concise product update explaining why a scheduled release has been delayed by one week.",
   ],
 ];
+let publicGeneration = false;
 function Playground({
   demo,
   remember,
@@ -124,6 +125,24 @@ function Playground({
     !!prompt.trim() &&
     (mode !== "balanced" || (!!cap && +cap >= 0 && +cap <= 100)) &&
     (mode !== "saver" || !!session);
+  const [capability, setCapability] = useState<Capability>();
+  const refreshQuota = () =>
+    api<Capability>("/api/generation")
+      .then(setCapability)
+      .catch(() => setCapability({ enabled: false }));
+  useEffect(() => {
+    if (!demo || !publicGeneration) return;
+    refreshQuota();
+    const timer = window.setInterval(refreshQuota, 60000);
+    window.addEventListener("focus", refreshQuota);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshQuota);
+    };
+  }, [demo]);
+  const quota = capability?.quota;
+  const available =
+    !!quota && quota.visitor_remaining > 0 && quota.global_remaining > 0;
   const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
   const [revision, resetAnswer] = useState(0);
   const payload = {
@@ -289,20 +308,38 @@ function Playground({
           )}
           <div className="promptActions">
             <button
-              className={demo ? "primary grow" : "grow"}
+              className={demo && !available ? "primary grow" : "grow"}
               disabled={!allowed || busy}
               onClick={() => submit()}
             >
               {busy ? "Routing…" : demo ? "Compare models" : "Route prompt"}{" "}
               {demo && <ArrowRight />}
             </button>
-            {!demo && <div ref={setActionSlot} className="actionSlot" />}
+            {(!demo || publicGeneration) && (
+              <div ref={setActionSlot} className="actionSlot" />
+            )}
           </div>
+          {demo && quota && (
+            <div className="quota" role="status">
+              <strong>
+                {available
+                  ? "Free answers left today"
+                  : "Daily limit reached � Comparisons still available"}
+              </strong>
+              <span>
+                {quota.visitor_remaining} of 5 on this network �{" "}
+                {quota.global_remaining} of 40 sitewide
+              </span>
+              <small>Resets at 00:00 UTC � Each provider attempt counts</small>
+            </div>
+          )}
           <p className="fine">
             <ShieldCheck />{" "}
-            {demo
+            {demo && !publicGeneration
               ? "Public demo · No history saved. Use non-sensitive examples."
-              : "Generate sends your prompt to OpenRouter and a free provider."}
+              : demo && !quota
+                ? "Comparison only. Free answers are currently unavailable."
+                : "Generate sends your prompt to OpenRouter and a free provider. Avoid sensitive data."}
           </p>
           {error && <p role="alert">{error}</p>}
         </section>
@@ -326,8 +363,11 @@ function Playground({
           </section>
         )}
       </div>
-      {!demo && (
+      {(!demo || publicGeneration) && (
         <Answer
+          capability={capability}
+          onQuota={(quota) => setCapability({ enabled: true, quota })}
+          refreshQuota={refreshQuota}
           slot={actionSlot}
           key={revision}
           payload={payload}
@@ -336,6 +376,7 @@ function Playground({
           setBusy={B}
           onRoute={(decision) => {
             D(decision);
+            if (demo && decision) remember(decision);
             E("");
           }}
         />
@@ -595,8 +636,12 @@ function App() {
 const root = createRoot(document.getElementById("root")!);
 async function boot() {
   try {
-    const health = await api<{ mode: string }>("/health");
+    const health = await api<{ mode: string; public_generation?: string }>(
+      "/health",
+    );
     if (!["local", "demo", "private"].includes(health.mode)) throw Error();
+    publicGeneration =
+      health.mode === "demo" && health.public_generation === "limited";
     configure(health.mode);
     root.render(<App />);
   } catch {

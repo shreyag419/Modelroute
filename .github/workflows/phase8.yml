@@ -16,7 +16,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: python -m pip install -r backend/requirements.txt pytest
-      - run: python -m pytest tests/test_phase8.py tests/test_phase9.py tests/test_phase10.py -q -rs
+      - run: python -m pytest tests/test_phase8.py tests/test_phase9.py tests/test_phase10.py tests/test_public.py -q -rs
       - run: npm ci
         working-directory: frontend
       - run: npm test
@@ -30,6 +30,7 @@ jobs:
           docker compose -f compose.production.yaml -f compose.private.yaml config --quiet
           docker compose -f compose.yaml -f compose.generation.yaml config --quiet
           docker compose -f compose.production.yaml -f compose.private.yaml -f compose.generation.yaml config --quiet
+          docker compose -f compose.production.yaml -f compose.public.yaml config --quiet
           docker compose -f compose.production.yaml build
       - name: Verify trusted release on protected branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -45,7 +46,7 @@ jobs:
           python -m backend.package --ensure
           unset MODELROUTE_BUNDLE_URL
           python -m backend.package --verify
-          python -m pytest tests/test_phase8.py tests/test_phase9.py tests/test_phase10.py -q -rs
+          python -m pytest tests/test_phase8.py tests/test_phase9.py tests/test_phase10.py tests/test_public.py -q -rs
           python -m zipfile -c release/modelroute-p7.zip artifacts/serving/*
           docker compose up --build --wait -d
           SKIP_SCREENSHOTS=1 npm --prefix frontend run smoke
@@ -56,6 +57,17 @@ jobs:
           docker compose -f compose.production.yaml up --wait -d
           node frontend/deploy-smoke.mjs
           docker compose -f compose.production.yaml down
+          (
+            export HTTPS_PORT=9447 HTTP_PORT=9087
+            echo fixture-only > secrets/openrouter_key
+            public=(docker compose -p public-test -f compose.production.yaml -f compose.public.yaml -f tests/compose.stream.yaml)
+            "${public[@]}" up --build --wait -d
+            node frontend/public-smoke.mjs
+            "${public[@]}" restart api
+            "${public[@]}" up --wait -d
+            node frontend/public-smoke.mjs --after-restart
+            "${public[@]}" down
+          )
           openssl rand -hex 32 > secrets/operator_password
           chmod 700 secrets
           chmod 644 secrets/operator_password

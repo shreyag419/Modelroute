@@ -2,16 +2,19 @@
 
 import asyncio
 import json
+import os
+import sqlite3
 from collections import deque
 from time import monotonic
 from typing import Annotated
 
 import httpx
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import StrictBool
 
 from .operations import secret
+from .quota import DailyQuota
 from .schemas import RequestData
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -91,18 +94,31 @@ async def provider(key, prompt, transport=None):
         yield event("error", message="Free model returned an incomplete answer.")
 
 
-def register(api, workspace, recommend):
+def visitor(request: Request):
+    values = request.headers.getlist("x-route-client")
+    return values[0] if len(values) == 1 else ""
+
+
+def register(api, workspace, recommend, *, public=False):
     key = secret("OPENROUTER_API_KEY")
     attempts = deque()
     active = asyncio.Lock()
+    quota = DailyQuota(os.environ["PUBLIC_QUOTA_DB"]) if public else None
+    identity = visitor if public else workspace
 
     @api.get("/api/generation")
-    def capability():
+    def capability(request: Request):
+        if quota and key:
+            try:
+                _, remaining = quota.check(visitor(request))
+                return {"enabled": True, "quota": remaining}
+            except (ValueError, sqlite3.Error):
+                return {"enabled": False}
         return {"enabled": bool(key)}
 
     @api.post("/api/generate", response_class=StreamingResponse)
-    def generate(data: Generation, owner: Annotated[str, Depends(workspace)]):
-        if not key:
+    def generate(data: Generation, owner: Annotated[str, Depends(identity)]):
+        if not key and not public:
             raise HTTPException(503, "Free generation is disabled.")
         if not data.consent:
             raise HTTPException(403, "External generation requires consent.")
@@ -114,12 +130,17 @@ def register(api, workspace, recommend):
             if decision.abstained or decision.selected is None:
                 yield event("error", message="Router abstained. No prompt was sent.")
                 return
+            if not key:
+                yield event(
+                    "error", message="Free answers unavailable. Recommendation only."
+                )
+                return
             now = monotonic()
-            while attempts and attempts[0] <= now - 86400:
+            while attempts and attempts[0] <= now - (60 if public else 86400):
                 attempts.popleft()
             if (
                 active.locked()
-                or len(attempts) >= 40
+                or (not public and len(attempts) >= 40)
                 or (len(attempts) >= 5 and attempts[-5] > now - 60)
             ):
                 yield event(
@@ -128,6 +149,23 @@ def register(api, workspace, recommend):
                 )
                 return
             async with active:
+                if quota:
+                    try:
+                        permitted, remaining = await asyncio.to_thread(
+                            quota.check, owner, reserve=True
+                        )
+                    except (ValueError, sqlite3.Error):
+                        yield event(
+                            "error", message="Quota unavailable. Recommendation only."
+                        )
+                        return
+                    yield event("quota", quota=remaining)
+                    if not permitted:
+                        yield event(
+                            "error",
+                            message="Daily free answers used. Recommendation only.",
+                        )
+                        return
                 attempts.append(now)
                 try:
                     async with asyncio.timeout(90):

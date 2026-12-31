@@ -35,6 +35,12 @@ class Access:
         if mode not in {"local", "demo", "private"}:
             raise ValueError("Invalid MODELROUTE_MODE")
         self.mode = mode
+        self.public_generation = (
+            mode == "demo" and os.getenv("PUBLIC_GENERATION") == "1"
+        )
+        self.allowed = PUBLIC.copy()
+        if self.public_generation:
+            self.allowed.update({("GET", "/api/generation"), ("POST", "/api/generate")})
         self.started = monotonic()
         self.counts = Counter()
         self.active = 0
@@ -55,7 +61,7 @@ class Access:
         path = request.url.path
         if path in {"/live", "/health"}:
             return None
-        if self.mode == "demo" and (request.method, path) not in PUBLIC:
+        if self.mode == "demo" and (request.method, path) not in self.allowed:
             return JSONResponse(
                 {"detail": "Unavailable in public demo"}, status_code=403
             )

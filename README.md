@@ -164,7 +164,7 @@ The architecture separates feature extraction, predictive modeling, routing opti
 
 Trained model artifacts are loaded during backend initialization, enabling real-time routing without retraining models for individual requests.
 
-The dashed components represent the planned live inference extension.
+The dashed components show optional answer generation.
 
 ---
 
@@ -402,7 +402,7 @@ Adaptive LinUCB also failed final spending-comparability and statistical accepta
 
 End-to-end CPU routing latency includes feature extraction, predictive inference and policy execution.
 
-External LLM response generation is excluded.
+These benchmarks exclude external LLM generation latency.
 
 | Routing Policy | Median | P95 | P99 |
 |---|---:|---:|---:|
@@ -591,6 +591,8 @@ ModelRoute exposes a REST API for routing inference, budget management, applicat
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/health` | Application readiness |
+| GET | `/api/generation` | Generation availability and public quotas when enabled |
+| POST | `/api/generate` | Explicitly request a preview and streamed free answer |
 | GET | `/api/models` | Candidate model metadata |
 | GET | `/api/policies` | Supported routing strategies |
 | POST | `/api/route` | Execute ML-based routing |
@@ -609,6 +611,18 @@ Interactive request schemas and response documentation are available at `/docs` 
 ---
 
 ## Testing and Verification
+
+To test the application without rerunning the frozen research, run the commands below with the serving bundle and frontend dependencies installed.
+
+```bash
+python -m pytest tests/test_phase8.py tests/test_phase9.py tests/test_phase10.py tests/test_public.py -q -rs
+npm --prefix frontend test
+npm --prefix frontend run build
+```
+
+Public HTTPS browser tests use a simulated provider. See the [operator guide](deploy/README.md#public-answers) for the release checks.
+
+### Earlier verification results
 
 | Verification | Status |
 |---|---|
@@ -631,46 +645,21 @@ GitHub Actions configuration is included. Remote CI execution has not yet been v
 
 ---
 
-## Live LLM Execution — Planned Extension
+## Optional AI answers
 
-ModelRoute's architecture is designed to support an optional multi-provider inference layer.
+**Compare models** runs the frozen router alone. **Route & Generate** sends the prompt to [OpenRouter's free pool](https://openrouter.ai/docs/guides/routing/routers/free-router) after the router selects a candidate. The pool independently chooses an execution model. The interface distinguishes its answer, latency and reported token usage from the historical recommendation and estimates. There is no paid fallback. Generation leaves budget sessions and routing history unchanged.
 
-The proposed execution workflow is:
+For local use, run `python enable_answers.py` with Docker Desktop running. For public use, follow the [public deployment guide](deploy/README.md#public-answers). The owner configures a single server-side secret. Visitors need no key or login.
 
-```text
-User Query
-    ↓
-Trained ML Routing Engine
-    ↓
-Recommended LLM
-    ↓
-Model Availability Resolver
-    ↓
-Provider Execution
-    ↓
-Generated Response
-    ↓
-Latency, Token Usage & Cost Analytics
-```
+| Public safeguard | Limit |
+|---|---|
+| Daily attempts per visitor network | 5 per IPv4 or IPv6 /64 |
+| Daily attempts across the site | 40 |
+| Reset | Midnight UTC |
+| Requested output per attempt | 1,024 tokens |
+| Active generations | One at a time per API process |
 
-Planned capabilities include:
-
-- Optional OpenRouter, Groq and Ollama integrations.
-- Route Only and Route & Generate modes.
-- Streaming LLM responses.
-- Markdown rendering and syntax highlighting.
-- Actual generation latency and token usage tracking.
-- Provider-specific error handling.
-- Secure server-side credential management.
-- Model availability validation.
-- Explicit model substitution approval.
-- Separate historical predictions and live execution metrics.
-
-The recommended model and execution model must remain distinguishable.
-
-Historical quality and cost predictions cannot be attributed to substitute execution models.
-
-The independently trained ML routing engine will remain functional without external provider credentials.
+The public Playground shows both daily balances. Shared networks share an allowance. Failed or stopped attempts count after reservation. Comparisons remain available when the quota runs out. The base demo stays comparison-only unless the operator adds `compose.public.yaml`.
 
 ---
 
@@ -709,11 +698,11 @@ For additional information, refer to the [Final Model Card](reports/final_model_
 - Budget sessions maintain isolated state.
 - Model artifacts are integrity-verified before loading.
 - Core routing inference requires no third-party API credentials.
-- External LLM generation is not currently enabled.
+- External generation requires explicit opt-in. Avoid sensitive prompts.
 
 The application has been verified through local Docker deployment.
 
-Public deployment requires additional authentication, TLS, rate limiting and operational security controls.
+See the [operator guide](deploy/README.md) for TLS, ingress limits, secrets and deployment checks.
 
 ---
 
@@ -727,7 +716,7 @@ Public deployment requires additional authentication, TLS, rate limiting and ope
 - Adaptive learning experiments use offline sequential feedback simulation.
 - Conformal coverage can fail under substantial distribution shift.
 - Budget pacing relies on estimated costs until trusted feedback becomes available.
-- Live LLM execution and public cloud deployment remain pending.
+- Authenticated provider responses and public hosting require verification on the target deployment.
 
 
 ## Research Reference

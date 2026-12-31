@@ -182,7 +182,10 @@ def create_app(path=None, bundle=BUNDLE, mode=None):
         if not demo:
             with engine().connect() as conn:
                 conn.exec_driver_sql("SELECT 1")
-        return {"status": "ready", "version": VERSION, "mode": mode}
+        status = {"status": "ready", "version": VERSION, "mode": mode}
+        if access.public_generation:
+            status["public_generation"] = "limited"
+        return status
 
     @api.get("/api/models")
     def models() -> list[ModelInfo]:
@@ -234,6 +237,10 @@ def create_app(path=None, bundle=BUNDLE, mode=None):
             )
             return result
 
+        if access.public_generation:
+            register(
+                api, None, lambda data, _owner, _record: preview(data), public=True
+            )
         return api
 
     @api.post("/api/sessions", status_code=201)
