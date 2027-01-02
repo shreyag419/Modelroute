@@ -156,3 +156,39 @@ def test_installer(tmp_path, monkeypatch):
     (dest / "model").write_bytes(b"bad")
     assert package.ensure(dest, archive) == "restored"
     assert (dest / "model").read_bytes() == b"trusted"
+
+
+def test_private_github_bundle_download(tmp_path, monkeypatch):
+    asset_url = "https://api.github.com/repos/owner/bundles/releases/assets/42"
+    download_url = (
+        "https://release-assets.githubusercontent.com/bundle.zip?signature=test"
+    )
+    token = "test-read-token"
+    monkeypatch.setattr(
+        package, "DIGESTS", {"model": hashlib.sha256(b"trusted").hexdigest()}
+    )
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as zip_file:
+        zip_file.writestr("model", b"trusted")
+
+    class Opener:
+        def __init__(self, handler):
+            self.handler = handler()
+
+        def open(self, request, timeout):
+            assert request.full_url == asset_url
+            assert request.get_header("Accept") == "application/octet-stream"
+            assert request.get_header("Authorization") == f"Bearer {token}"
+            redirected = self.handler.redirect_request(
+                request, None, 302, "Found", {}, download_url
+            )
+            assert redirected.full_url == download_url
+            assert not redirected.has_header("Authorization")
+            return io.BytesIO(archive.getvalue())
+
+    monkeypatch.setattr(package.urllib.request, "build_opener", Opener)
+    dest = tmp_path / "bundle"
+    with pytest.raises(ValueError, match="GitHub release asset API URL"):
+        package.ensure(dest, url=download_url, github_token=token)
+    assert package.ensure(dest, url=asset_url, github_token=token) == "installed"
+    assert (dest / "model").read_bytes() == b"trusted"

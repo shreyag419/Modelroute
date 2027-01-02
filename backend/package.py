@@ -3,7 +3,9 @@
 import argparse
 import hashlib
 import os
+import re
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -81,7 +83,7 @@ class SecureRedirect(urllib.request.HTTPRedirectHandler):
         )
 
 
-def ensure(destination=BUNDLE, archive=None, url=None):
+def ensure(destination=BUNDLE, archive=None, url=None, github_token=None):
     try:
         for name in DIGESTS:
             verified(destination / name)
@@ -93,14 +95,34 @@ def ensure(destination=BUNDLE, archive=None, url=None):
         return "restored"
     if not url:
         raise ValueError("Supply a trusted modelroute-p7.zip or MODELROUTE_BUNDLE_URL")
+    request = checked_url(url)
+    if github_token:
+        parsed = urlsplit(url)
+        if (
+            parsed.netloc.lower() != "api.github.com"
+            or not re.fullmatch(
+                r"/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/assets/[0-9]+",
+                parsed.path,
+            )
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("Use a GitHub release asset API URL with the bundle token")
+        request = urllib.request.Request(
+            url, headers={"Accept": "application/octet-stream"}
+        )
+        # GitHub can redirect to a signed download URL on another host.
+        request.add_unredirected_header("Authorization", f"Bearer {github_token}")
     opener = urllib.request.build_opener(SecureRedirect)
     with tempfile.TemporaryFile() as tmp:
         try:
-            with opener.open(checked_url(url), timeout=45) as response:
+            with opener.open(request, timeout=45) as response:
                 while chunk := response.read(1024 * 1024):
                     if tmp.tell() + len(chunk) > 64 * 1024 * 1024:
                         raise ValueError("Oversized download")
                     tmp.write(chunk)
+        except urllib.error.HTTPError as error:
+            raise ValueError(f"Bundle download failed (HTTP {error.code})") from None
         except (OSError, ValueError):
             raise ValueError(
                 "Bundle download failed, check trusted HTTPS source"
@@ -128,6 +150,7 @@ if __name__ == "__main__":
                     "BUNDLE_ARCHIVE", ROOT / "artifacts/modelroute-p7.zip"
                 ),
                 url=os.getenv("MODELROUTE_BUNDLE_URL"),
+                github_token=os.getenv("MODELROUTE_BUNDLE_GITHUB_TOKEN"),
             )
         )
     elif args.restore:

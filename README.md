@@ -618,6 +618,8 @@ The root Dockerfile builds React and serves it alongside FastAPI on one origin. 
 2. Make the verified `release/modelroute-p7.zip` available at a direct HTTPS download URL. For private distribution, upload just that ZIP to storage you control and create a read-only signed GET URL. Keep the URL valid through future cold starts and replace it in Render before expiry. If redistribution is authorized, a release asset URL also works. The ZIP and signed URL stay out of Git and image layers. The startup command downloads the ZIP and checks all four file hashes before loading the frozen router. HTML share pages and expired links fail startup.
 3. Set `MODELROUTE_BUNDLE_URL` in the service's **Environment** settings and deploy. Open the provided `onrender.com` address and check `/health` for `status: ready` and `mode: demo`, then try Compare models. Expect 11 candidates and access to Model Explorer and Research Lab.
 
+For a private GitHub release, attach the verified ZIP to a published release in a private repository. Set `MODELROUTE_BUNDLE_URL` to `https://api.github.com/repos/OWNER/REPO/releases/assets/ASSET_ID` for the attached ZIP. Set `MODELROUTE_BUNDLE_GITHUB_TOKEN` in Render to a fine-grained GitHub token restricted to that repository with **Contents: Read-only**. Rotate the token before it expires so future cold starts can still download the bundle.
+
 | Render dashboard field | Value |
 |---|---|
 | Service | Web Service |
@@ -630,7 +632,7 @@ The root Dockerfile builds React and serves it alongside FastAPI on one origin. 
 | Docker command | Leave blank to use the image command |
 | Health check path | `/health` |
 | Persistent disk | None |
-| Environment | `MODELROUTE_BUNDLE_URL` only for the ordinary public demo |
+| Environment | `MODELROUTE_BUNDLE_URL` and, for a private GitHub release, `MODELROUTE_BUNDLE_GITHUB_TOKEN` |
 
 Public demo mode runs read-only comparisons. The process-wide limit is 60 comparison or other API POST attempts per minute and 30 requests per second overall, excluding health probes. It does not use client-supplied forwarding headers, write to SQLite or call an LLM provider. Leave provider keys unset.
 
