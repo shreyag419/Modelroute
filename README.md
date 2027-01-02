@@ -636,7 +636,9 @@ For a private GitHub release, attach the verified ZIP to a published release in 
 
 Public demo mode runs read-only comparisons. The process-wide limit is 60 comparison or other API POST attempts per minute and 30 requests per second overall, excluding health probes. It does not use client-supplied forwarding headers, write to SQLite or call an LLM provider. Leave provider keys unset.
 
-For a password-protected workspace, set `RENDER_ACCESS=private` and set `OPERATOR_PASSWORD` to a random secret of at least 32 characters in Render. Sign in as `operator`. This mode enables the existing workspace pages and routing APIs, with generation disabled and session/history data held in `/tmp/modelroute.sqlite3`. Treat it as disposable. Free services lose local filesystem changes on restart, redeploy and idle spin-down. Public generation quotas also need durable storage, so the Render service runs comparisons only for anonymous visitors. See [Render Free limits](https://render.com/docs/free).
+To enable public answers on Render, set `PUBLIC_GENERATION=1`, `OPENROUTER_API_KEY`, `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN` in the service environment. Use a dedicated OpenRouter key and a private Upstash Redis database. Render uses the Cloudflare-injected client IP on public requests, and Redis keeps the daily limits across deploys and cold starts. No prompts, answers, or raw client IPs are stored in Redis.
+
+For a password-protected workspace, set `RENDER_ACCESS=private` and set `OPERATOR_PASSWORD` to a random secret of at least 32 characters in Render. Sign in as `operator`. This mode enables the existing workspace pages and routing APIs, with generation disabled and session/history data held in `/tmp/modelroute.sqlite3`. Treat it as disposable. Free services lose local filesystem changes on restart, redeploy and idle spin-down. See [Render Free limits](https://render.com/docs/free).
 
 For the same memory cap locally, run this from the project root in PowerShell.
 

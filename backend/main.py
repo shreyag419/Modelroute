@@ -21,7 +21,7 @@ from starlette.exceptions import HTTPException as StarletteError
 
 from . import research
 from . import storage as db
-from .generation import register
+from .generation import register, visitor
 from .inference import VERSION, Router
 from .operations import Access
 from .package import BUNDLE, DIGESTS, ROOT
@@ -57,6 +57,8 @@ def create_app(
     mode=None,
     *,
     public_generation=None,
+    public_quota=None,
+    public_client_ip=visitor,
     allow_generation=True,
 ):
     mode = os.getenv("MODELROUTE_MODE", "local") if mode is None else mode
@@ -246,7 +248,12 @@ def create_app(
 
         if access.public_generation:
             register(
-                api, None, lambda data, _owner, _record: preview(data), public=True
+                api,
+                None,
+                lambda data, _owner, _record: preview(data),
+                public=True,
+                quota=public_quota,
+                client_ip=public_client_ip,
             )
         return api
 

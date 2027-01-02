@@ -99,20 +99,30 @@ def visitor(request: Request):
     return values[0] if len(values) == 1 else ""
 
 
-def register(api, workspace, recommend, *, public=False, enabled=True):
+def register(
+    api,
+    workspace,
+    recommend,
+    *,
+    public=False,
+    enabled=True,
+    quota=None,
+    client_ip=visitor,
+):
     key = secret("OPENROUTER_API_KEY") if enabled else ""
     attempts = deque()
     active = asyncio.Lock()
-    quota = DailyQuota(os.environ["PUBLIC_QUOTA_DB"]) if public else None
-    identity = visitor if public else workspace
+    if public and quota is None:
+        quota = DailyQuota(os.environ["PUBLIC_QUOTA_DB"])
+    identity = client_ip if public else workspace
 
     @api.get("/api/generation")
     def capability(request: Request):
         if quota and key:
             try:
-                _, remaining = quota.check(visitor(request))
+                _, remaining = quota.check(client_ip(request))
                 return {"enabled": True, "quota": remaining}
-            except (ValueError, sqlite3.Error):
+            except (ValueError, sqlite3.Error, httpx.HTTPError):
                 return {"enabled": False}
         return {"enabled": bool(key)}
 
@@ -154,7 +164,7 @@ def register(api, workspace, recommend, *, public=False, enabled=True):
                         permitted, remaining = await asyncio.to_thread(
                             quota.check, owner, reserve=True
                         )
-                    except (ValueError, sqlite3.Error):
+                    except (ValueError, sqlite3.Error, httpx.HTTPError):
                         yield event(
                             "error", message="Quota unavailable. Recommendation only."
                         )

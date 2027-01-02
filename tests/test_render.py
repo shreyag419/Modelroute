@@ -1,8 +1,13 @@
 """Single-service SPA, public security and rate limit regressions."""
 
+import json
+
+import httpx
+import pytest
 from fastapi.testclient import TestClient
 
-from backend import render
+from backend import generation, quota, render
+from backend.package import BUNDLE
 
 
 def client(tmp_path, monkeypatch, mode="demo"):
@@ -47,6 +52,68 @@ def test_rate_limit_and_health(tmp_path, monkeypatch):
         assert limited.status_code == 429
         assert "retry-after" in limited.headers
         assert c.get("/live").status_code == 200
+
+
+@pytest.mark.skipif(
+    not (BUNDLE / "estimators.joblib").exists(), reason="requires frozen serving bundle"
+)
+def test_public_answers_with_redis(tmp_path, monkeypatch):
+    for key, value in {
+        "PUBLIC_GENERATION": "1",
+        "UPSTASH_REDIS_REST_URL": "https://fixture.upstash.io",
+        "UPSTASH_REDIS_REST_TOKEN": "redis-fixture",
+        "OPENROUTER_API_KEY": "provider-fixture",
+    }.items():
+        monkeypatch.setenv(key, value)
+    calls = []
+    provider_prompts = []
+
+    def redis(url, *, headers, json, timeout, trust_env):
+        assert url == "https://fixture.upstash.io"
+        assert headers["Authorization"] == "Bearer redis-fixture"
+        assert json[0] == "EVAL"
+        assert json[6:8] == ["5", "40"]
+        assert "192.0.2.1" not in json
+        calls.append(json)
+        used = int(json[-1])
+        return httpx.Response(
+            200, json={"result": [1, used, used]}, request=httpx.Request("POST", url)
+        )
+
+    async def provider(key, prompt):
+        provider_prompts.append((key, prompt))
+        yield generation.event("delta", text="A sample answer.")
+        yield generation.event("done", model="fixture-model")
+
+    monkeypatch.setattr(quota.httpx, "post", redis)
+    monkeypatch.setattr(generation, "provider", provider)
+    body = {"prompt": "Explain gravity.", "policy": "maximum", "consent": True}
+    with client(tmp_path, monkeypatch) as c:
+        assert c.get(
+            "/api/generation", headers={"X-Route-Client": "192.0.2.1"}
+        ).json() == {"enabled": False}
+        headers = {"CF-Connecting-IP": "192.0.2.1"}
+        capability = c.get("/api/generation", headers=headers).json()
+        assert capability["enabled"] and capability["quota"]["visitor_remaining"] == 5
+        assert (
+            c.post(
+                "/api/generate", headers=headers, json=body | {"consent": False}
+            ).status_code
+            == 403
+        )
+        reply = c.post("/api/generate", headers=headers, json=body)
+        events = [json.loads(line) for line in reply.iter_lines()]
+        assert [event["type"] for event in events] == [
+            "route",
+            "quota",
+            "delta",
+            "done",
+        ]
+        assert events[1]["quota"]["global_remaining"] == 39
+        assert c.get("/api/history").status_code == 403
+    assert [call[-1] for call in calls] == ["0", "1"]
+    assert calls[0][5] == calls[1][5]
+    assert provider_prompts == [("provider-fixture", body["prompt"])]
 
 
 def test_operator_mode(tmp_path, monkeypatch):
